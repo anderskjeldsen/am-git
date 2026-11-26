@@ -34,7 +34,7 @@ namespace Am.Git
             var i = 0
             while (i < len) {
                 var b = bytes[i]
-                var hi = ((b.toInt() / 16) as UByte) & 0x0FUB
+                var hi = ((b.toInt() / 16) as UByte) & (0x0F as UByte)
                 var lo = (b.toInt() % 16) as UByte
                 out[(i * 2) as UInt] = HexUtil.nibble(hi)
                 out[((i * 2) + 1) as UInt] = HexUtil.nibble(lo)
