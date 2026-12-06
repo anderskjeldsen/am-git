@@ -68,6 +68,15 @@ namespace Am.Git
                     continue
                 }
                 var line = frame.textPayload()
+                // Protocol-version line: when the client offers a
+                // `Git-Protocol` header, the server answers with a
+                // "version <n>" pkt-line right after the service banner
+                // (GitHub does this even for version=1). It is not a ref
+                // - skip it so the first REAL ref line below still gets
+                // the capabilities split.
+                if (line.startsWith("version ")) {
+                    continue
+                }
                 if (firstReal) {
                     firstReal = false
                     // First ref line: "<sha> <name>\0<cap1> <cap2> ..."
@@ -90,6 +99,14 @@ namespace Am.Git
                         }
                     }
                 } else {
+                    // Defensive: a NUL in a later line means capabilities
+                    // were attached there (shouldn't happen once version
+                    // lines are skipped above) - strip them so the ref
+                    // name never carries the "\0<caps>" suffix.
+                    var nul2 = RefAdvertisement.indexOfChar(line, 0US)
+                    if (nul2 >= 0) {
+                        line = line.substring(0UI, nul2.toUInt())
+                    }
                     var entry = RefAdvertisement.parseRefLine(line)
                     if (entry != null) {
                         if (entry.name.endsWith("^{}")) {
