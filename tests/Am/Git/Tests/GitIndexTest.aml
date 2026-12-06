@@ -79,13 +79,13 @@ namespace Am.Git.Tests {
                 var idx = new GitIndex()
                 idx.entries.add(GitIndexTest.entry(
                     "f", "1111111111111111111111111111111111111111",
-                    33188UI, 0x1005US))
+                    33188UI, (0x1005 as UShort)))
                 idx.entries.add(GitIndexTest.entry(
                     "f", "2222222222222222222222222222222222222222",
-                    33188UI, 0x2005US))
+                    33188UI, (0x2005 as UShort)))
                 idx.entries.add(GitIndexTest.entry(
                     "f", "3333333333333333333333333333333333333333",
-                    33188UI, 0x3005US))
+                    33188UI, (0x3005 as UShort)))
                 idx.write("./testidx")
 
                 var read = GitIndex.read("./testidx")
@@ -169,15 +169,15 @@ namespace Am.Git.Tests {
         test upsertPreservesOtherStages() {
             var idx = new GitIndex()
             idx.entries.add(GitIndexTest.entry(
-                "f", "1111111111111111111111111111111111111111", 33188UI, 0x1005US))
+                "f", "1111111111111111111111111111111111111111", 33188UI, (0x1005 as UShort)))
             idx.entries.add(GitIndexTest.entry(
-                "f", "2222222222222222222222222222222222222222", 33188UI, 0x2005US))
+                "f", "2222222222222222222222222222222222222222", 33188UI, (0x2005 as UShort)))
             idx.entries.add(GitIndexTest.entry(
-                "f", "3333333333333333333333333333333333333333", 33188UI, 0x3005US))
+                "f", "3333333333333333333333333333333333333333", 33188UI, (0x3005 as UShort)))
 
             // Replace stage 2.
             idx.upsert(GitIndexTest.entry(
-                "f", "abababababababababababababababababababab", 33188UI, 0x2005US))
+                "f", "abababababababababababababababababababab", 33188UI, (0x2005 as UShort)))
 
             Assert.assertEquals(3, idx.entries.getSize())
             // Find each stage and confirm.
@@ -194,15 +194,15 @@ namespace Am.Git.Tests {
         test clearConflictStagesPreservesStageZero() {
             var idx = new GitIndex()
             idx.entries.add(GitIndexTest.entry(
-                "f", "1111111111111111111111111111111111111111", 33188UI, 0x1005US))
+                "f", "1111111111111111111111111111111111111111", 33188UI, (0x1005 as UShort)))
             idx.entries.add(GitIndexTest.entry(
-                "f", "2222222222222222222222222222222222222222", 33188UI, 0x2005US))
+                "f", "2222222222222222222222222222222222222222", 33188UI, (0x2005 as UShort)))
             idx.entries.add(GitIndexTest.entry(
-                "f", "3333333333333333333333333333333333333333", 33188UI, 0x3005US))
+                "f", "3333333333333333333333333333333333333333", 33188UI, (0x3005 as UShort)))
             // A stage-0 resolved version (artificial but tests the
             // boundary).
             idx.entries.add(GitIndexTest.entry(
-                "f", "0000000000000000000000000000000000000000", 33188UI, 0x0005US))
+                "f", "0000000000000000000000000000000000000000", 33188UI, (0x0005 as UShort)))
 
             var removed = idx.clearConflictStages("f")
             Assert.assertEquals(3, removed)
@@ -218,11 +218,11 @@ namespace Am.Git.Tests {
             Assert.assertFalse(idx.hasUnmerged())
 
             idx.entries.add(GitIndexTest.entry(
-                "f", "0000000000000000000000000000000000000000", 33188UI, 0x0005US))
+                "f", "0000000000000000000000000000000000000000", 33188UI, (0x0005 as UShort)))
             Assert.assertFalse(idx.hasUnmerged())
 
             idx.entries.add(GitIndexTest.entry(
-                "g", "1111111111111111111111111111111111111111", 33188UI, 0x2007US))
+                "g", "1111111111111111111111111111111111111111", 33188UI, (0x2007 as UShort)))
             Assert.assertTrue(idx.hasUnmerged())
         }
 
@@ -233,16 +233,16 @@ namespace Am.Git.Tests {
             var idx = new GitIndex()
             idx.entries.add(GitIndexTest.entry(
                 "clean", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                33188UI, 0x0005US))
+                33188UI, (0x0005 as UShort)))
             idx.entries.add(GitIndexTest.entry(
                 "conflicted", "1111111111111111111111111111111111111111",
-                33188UI, 0x100aUS))
+                33188UI, (0x100a as UShort)))
             idx.entries.add(GitIndexTest.entry(
                 "conflicted", "2222222222222222222222222222222222222222",
-                33188UI, 0x200aUS))
+                33188UI, (0x200a as UShort)))
             idx.entries.add(GitIndexTest.entry(
                 "conflicted", "3333333333333333333333333333333333333333",
-                33188UI, 0x300aUS))
+                33188UI, (0x300a as UShort)))
 
             var m = idx.pathToSha()
             Assert.assertEquals(1, m.getSize())
@@ -256,15 +256,15 @@ namespace Am.Git.Tests {
         test unmergedPathsDeduped() {
             var idx = new GitIndex()
             idx.entries.add(GitIndexTest.entry(
-                "a", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 33188UI, 0x1001US))
+                "a", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 33188UI, (0x1001 as UShort)))
             idx.entries.add(GitIndexTest.entry(
-                "a", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", 33188UI, 0x2001US))
+                "a", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", 33188UI, (0x2001 as UShort)))
             idx.entries.add(GitIndexTest.entry(
-                "a", "cccccccccccccccccccccccccccccccccccccccc", 33188UI, 0x3001US))
+                "a", "cccccccccccccccccccccccccccccccccccccccc", 33188UI, (0x3001 as UShort)))
             idx.entries.add(GitIndexTest.entry(
-                "b", "dddddddddddddddddddddddddddddddddddddddd", 33188UI, 0x1001US))
+                "b", "dddddddddddddddddddddddddddddddddddddddd", 33188UI, (0x1001 as UShort)))
             idx.entries.add(GitIndexTest.entry(
-                "c", "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", 33188UI, 0x0001US))
+                "c", "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", 33188UI, (0x0001 as UShort)))
 
             var paths = idx.unmergedPaths()
             Assert.assertEquals(2, paths.getSize())
@@ -305,17 +305,17 @@ namespace Am.Git.Tests {
             if (has1) {
                 idx.entries.add(GitIndexTest.entry(
                     path, "1111111111111111111111111111111111111111",
-                    33188UI, 0x1001US))
+                    33188UI, (0x1001 as UShort)))
             }
             if (has2) {
                 idx.entries.add(GitIndexTest.entry(
                     path, "2222222222222222222222222222222222222222",
-                    33188UI, 0x2001US))
+                    33188UI, (0x2001 as UShort)))
             }
             if (has3) {
                 idx.entries.add(GitIndexTest.entry(
                     path, "3333333333333333333333333333333333333333",
-                    33188UI, 0x3001US))
+                    33188UI, (0x3001 as UShort)))
             }
             return idx
         }

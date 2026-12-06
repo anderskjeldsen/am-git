@@ -3639,7 +3639,7 @@ namespace AmGit
             return false
         }
 
-        private static fun urlFromConfig(remoteName: String): String {
+        private static fun urlFromConfig(remoteName: String): String? {
             var cfg = GitConfig.read(Program.gitDir())
             return cfg.getRemoteUrl(remoteName)
         }

@@ -157,7 +157,7 @@ buildTargets:
     # Class-level dead-code elimination (amlc TreeShaker).
     treeShake: true
     dockerBuild:
-      image: amiga-gcc
+      image: amiga-gcc:13
       buildPath: /host
   # Cross-compile the test binary on m68k, then run it under headless
   # Amiberry (amlang-amiberry image, ROM + CLIDrive baked in) so the
@@ -166,7 +166,7 @@ buildTargets:
   - id: amigaos-amiberry
     platform: amigaos
     dockerBuild:
-      image: amiga-gcc
+      image: amiga-gcc:13
       buildPath: /host
     dockerTest:
       image: amlang-amiberry:latest
