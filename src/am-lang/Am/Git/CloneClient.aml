@@ -10,8 +10,6 @@ namespace Am.Git
     //
     // What's intentionally NOT done (yet):
     //
-    //  * Packfile index (.idx) generation. `git index-pack` on the saved
-    //    .pack will produce one; or we write our own loader later.
     //  * Working-tree checkout. The repo on disk is effectively bare-
     //    on-the-inside until we walk the HEAD tree and decompress blobs.
     //  * Smart-HTTP protocol v2 - we ask for v1 explicitly via the
@@ -93,6 +91,10 @@ namespace Am.Git
             // (status, log, show, ...) takes ObjectStore's lazy fast path
             // instead of re-doing this work.
             PackIndex.writeOffsets(packPath, offsets)
+            // Also write git's own v2 .idx next to the pack, so real git
+            // reads the clone with no extra steps (git status / log /
+            // fsck all work directly on what we wrote).
+            GitPackIndexWriter.writeIndex(packPath, packBytes, offsets)
 
             // Sanity check: the advertised HEAD commit must be in the
             // pack we just indexed.
@@ -189,13 +191,12 @@ namespace Am.Git
             var symref = "ref: refs/remotes/origin/" + defaultBranch + "\n"
             symref.writeToFile(repo.getGitDir() + "/refs/remotes/origin/HEAD")
 
-            // Stash the raw pack on disk so the result is also usable
-            // by real `git` after a one-time `git index-pack` (we
-            // don't write a .idx ourselves yet - that's a follow-up).
-            // The pack's canonical name is pack-<trailer-sha>.pack;
-            // we use a fixed name for now and `git index-pack`
-            // renames it on its first run.
-            var packPath = repo.objectsPackDir() + "/pack-tmp.pack"
+            // Stash the raw pack on disk under git's canonical name
+            // pack-<trailer-sha1>.pack (the pack's trailing 20-byte
+            // checksum, hex-encoded) — the same name `git index-pack`
+            // gives it. The matching .idx (and our .amidx sidecar) are
+            // written next to it by the caller.
+            var packPath = repo.objectsPackDir() + "/" + GitPackIndexWriter.packFileName(packBytes)
             Repository.writeBytes(packPath, packBytes)
             ("Wrote pack to " + packPath).println()
             return packPath

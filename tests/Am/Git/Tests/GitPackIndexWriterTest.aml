@@ -1,0 +1,241 @@
+namespace Am.Git.Tests {
+
+    // GitPackIndexWriter — turns a pack + the sha->offset map
+    // (PackIndexer.buildIndex) into git's version-2 `pack-*.idx` bytes,
+    // so a repo cloned by am-git is readable by real git with no extra
+    // steps. Two kinds of checks:
+    //
+    //   * byte-for-byte equality with the .idx real git produced for a
+    //     fixture pack (tests/assets/packidx/fixture.{pack,idx}, made
+    //     with `git repack` on a 2-commit repo — the pack contains one
+    //     delta, so the delta path is covered too), and
+    //   * structural checks (magic, fanout, sorted SHAs, CRC32, pack
+    //     checksum, trailing SHA-1) on a tiny hand-built pack.
+    class GitPackIndexWriterTest {
+        import Am.Lang
+        import Am.Collections
+        import Am.IO
+        import Am.Git
+        import Am.Tests
+        import Am.Z
+        import Am.Crypto
+
+        // The strongest test: our .idx must be byte-identical to the
+        // one `git repack` / `git index-pack` wrote for the same pack.
+        test fixtureIdxMatchesRealGitByteForByte() {
+            var packBytes = GitPackIndexWriterTest.readAsset("assets/packidx/fixture.pack")
+            var expectedIdx = GitPackIndexWriterTest.readAsset("assets/packidx/fixture.idx")
+
+            var offsets = PackIndexer.buildIndex(packBytes)
+            var idx = GitPackIndexWriter.buildIndexBytes(packBytes, offsets)
+
+            Assert.assertEquals(expectedIdx.length().toInt(), idx.length().toInt())
+            var i = 0UI
+            while (i < idx.length()) {
+                Assert.assertEquals(expectedIdx[i].toInt(), idx[i].toInt())
+                i++
+            }
+
+            // The canonical pack name derives from the pack trailer:
+            // pack-<hex of last 20 bytes>.pack.
+            Assert.assertEquals("pack-92e7c58f41426abcd7e2cc6e12566cc4472405fb.pack",
+                                GitPackIndexWriter.packFileName(packBytes))
+            Assert.assertEquals("92e7c58f41426abcd7e2cc6e12566cc4472405fb",
+                                GitPackIndexWriter.packChecksumHex(packBytes))
+        }
+
+        // Structural pin-down on a two-blob pack built in memory:
+        // magic + version, fanout, sorted SHAs, per-entry CRC32, offset
+        // table, pack checksum trailer, and the .idx's own SHA-1.
+        test structuralFieldsOnTinyPack() {
+            var a = new PackObject(3, "hello world".toBytes("UTF-8"))
+            var shaA = PackObject.computeSha("blob", a.content)
+            a.sha = shaA
+            var b = new PackObject(3, "second blob".toBytes("UTF-8"))
+            var shaB = PackObject.computeSha("blob", b.content)
+            b.sha = shaB
+
+            var objs = List<PackObject>.newList<PackObject>()
+            objs.add(a)
+            objs.add(b)
+            var packBytes = PackWriter.writePack(objs)
+            var packLen = packBytes.length().toInt()
+            var offsets = PackIndexer.buildIndex(packBytes)
+            Assert.assertEquals(2, offsets.getSize())
+
+            var idx = GitPackIndexWriter.buildIndexBytes(packBytes, offsets)
+            var n = idx.length().toInt()
+
+            // magic FF 74 4F 63 + version 2 (BE32)
+            Assert.assertEquals(255, idx[0UI].toInt())
+            Assert.assertEquals(116, idx[1UI].toInt())
+            Assert.assertEquals(79, idx[2UI].toInt())
+            Assert.assertEquals(99, idx[3UI].toInt())
+            Assert.assertEquals(2, GitPackIndexWriterTest.be32(idx, 4))
+
+            // fanout[255] == object count; layout size:
+            // 8 + 256*4 + 2*20 + 2*4 + 2*4 + 0 large + 20 + 20 = 1128
+            Assert.assertEquals(2, GitPackIndexWriterTest.be32(idx, 8 + 255 * 4))
+            Assert.assertEquals(1128, n)
+
+            // SHAs at 8+1024, sorted (raw byte order == hex string order).
+            var shaStart = 8 + 256 * 4
+            var first = HexUtil.toHex(GitPackIndexWriterTest.slice(idx, shaStart, 20))
+            var second = HexUtil.toHex(GitPackIndexWriterTest.slice(idx, shaStart + 20, 20))
+            var sorted = List<String>.newList<String>()
+            sorted.add(shaA)
+            sorted.add(shaB)
+            GitPackIndexWriterTest.sortTwo(sorted)
+            Assert.assertEquals(sorted.get(0), first)
+            Assert.assertEquals(sorted.get(1), second)
+
+            // CRC32 per object, in sha-sorted order, at shaStart + 2*20.
+            var crcStart = shaStart + 2 * 20
+            var i = 0
+            while (i < 2) {
+                var sha = sorted.get(i)
+                var off = offsets.get(sha).toInt()
+                var end = GitPackIndexWriterTest.entryEnd(offsets, packLen, off)
+                var expectedCrc = Zlib.crc32(GitPackIndexWriterTest.slice(packBytes, off, end - off))
+                Assert.assertEquals(expectedCrc.toInt(), GitPackIndexWriterTest.be32(idx, crcStart + i * 4))
+                i = i + 1
+            }
+
+            // Offset table right after the CRCs.
+            var offStart = crcStart + 2 * 4
+            i = 0
+            while (i < 2) {
+                var sha = sorted.get(i)
+                Assert.assertEquals(offsets.get(sha).toInt(), GitPackIndexWriterTest.be32(idx, offStart + i * 4))
+                i = i + 1
+            }
+
+            // Trailer: 20-byte pack checksum (last 20 pack bytes),
+            // then the SHA-1 of everything before it in the .idx.
+            Assert.assertEquals(HexUtil.toHex(GitPackIndexWriterTest.slice(packBytes, packLen - 20, 20)),
+                                HexUtil.toHex(GitPackIndexWriterTest.slice(idx, n - 40, 20)))
+            Assert.assertEquals(HexUtil.toHex(Sha1.digest(GitPackIndexWriterTest.slice(idx, 0, n - 20))),
+                                HexUtil.toHex(GitPackIndexWriterTest.slice(idx, n - 20, 20)))
+        }
+
+        // writeIndex drops the .idx next to the given .pack path and
+        // the bytes on disk equal buildIndexBytes' output.
+        test writeIndexWritesIdxNextToPack() {
+            GitPackIndexWriterTest.cleanupDir()
+            try {
+                var a = new PackObject(3, "hello world".toBytes("UTF-8"))
+                a.sha = PackObject.computeSha("blob", a.content)
+                var objs = List<PackObject>.newList<PackObject>()
+                objs.add(a)
+                var packBytes = PackWriter.writePack(objs)
+                var offsets = PackIndexer.buildIndex(packBytes)
+
+                var packPath = "./testpackidx/pack-deadbeef.pack"
+                Repository.writeBytes(packPath, packBytes)
+                GitPackIndexWriter.writeIndex(packPath, packBytes, offsets)
+
+                var idxPath = "./testpackidx/pack-deadbeef.idx"
+                var f = new File(idxPath)
+                Assert.assertTrue(f.exists())
+                var onDisk = GitPackIndexWriterTest.readAsset(idxPath)
+                var expected = GitPackIndexWriter.buildIndexBytes(packBytes, offsets)
+                Assert.assertEquals(expected.length().toInt(), onDisk.length().toInt())
+                var i = 0UI
+                while (i < expected.length()) {
+                    Assert.assertEquals(expected[i].toInt(), onDisk[i].toInt())
+                    i++
+                }
+            } catch (ex: Exception) {
+                GitPackIndexWriterTest.cleanupDir()
+                throw ex
+            }
+            GitPackIndexWriterTest.cleanupDir()
+        }
+
+        // ---- helpers ---------------------------------------------
+
+        private static fun readAsset(path: String): UByte[] {
+            var f = new File(path)
+            Assert.assertTrue(f.exists())
+            var stream = new FileStream(f, FileAccess.readOnly)
+            var bytes = stream.readAll()
+            stream.close()
+            return bytes
+        }
+
+        // Byte range [start, start+len) as a fresh array.
+        private static fun slice(bytes: UByte[], start: Int, len: Int): UByte[] {
+            var out = new UByte[len.toUInt()]
+            var i = 0
+            while (i < len) {
+                out[i.toUInt()] = bytes[(start + i).toUInt()]
+                i = i + 1
+            }
+            return out
+        }
+
+        private static fun be32(bytes: UByte[], offset: Int): Int {
+            var b0 = bytes[offset.toUInt()].toInt()
+            var b1 = bytes[(offset + 1).toUInt()].toInt()
+            var b2 = bytes[(offset + 2).toUInt()].toInt()
+            var b3 = bytes[(offset + 3).toUInt()].toInt()
+            return b0 * 16777216 + b1 * 65536 + b2 * 256 + b3
+        }
+
+        // End of the pack entry starting at `off`: the next larger
+        // offset in the pack, or packLen-20 (the trailer) for the last.
+        private static fun entryEnd(offsets: HashMap<String, Long>, packLen: Int, off: Int): Int {
+            var keys = offsets.buildKeys()
+            var best = packLen - 20
+            var i = 0
+            while (i < keys.getSize()) {
+                var o = offsets.get(keys.get(i)).toInt()
+                if (o > off && o < best) {
+                    best = o
+                }
+                i = i + 1
+            }
+            return best
+        }
+
+        // Byte-wise string compare (AmLang's < on strings compares
+        // pointers). Lowercase hex order == raw SHA byte order.
+        private static fun compareStrings(a: String, b: String): Int {
+            var min = a.length()
+            if (b.length() < min) {
+                min = b.length()
+            }
+            var i = 0UI
+            while (i < min) {
+                var ca = a.characterAt(i).toInt()
+                var cb = b.characterAt(i).toInt()
+                if (ca != cb) {
+                    return ca - cb
+                }
+                i++
+            }
+            return a.length() - b.length()
+        }
+
+        private static fun sortTwo(list: List<String>) {
+            if (GitPackIndexWriterTest.compareStrings(list.get(0), list.get(1)) > 0) {
+                var t = list.get(0)
+                list.set(0, list.get(1))
+                list.set(1, t)
+            }
+        }
+
+        private static fun cleanupDir() {
+            var d = new File("./testpackidx")
+            if (d.exists()) {
+                var entries = d.listFiles()
+                var i = 0
+                while (i < entries.length().toInt()) {
+                    entries[i.toUInt()].delete()
+                    i = i + 1
+                }
+                d.delete()
+            }
+        }
+    }
+}

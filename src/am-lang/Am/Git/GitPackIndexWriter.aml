@@ -1,0 +1,285 @@
+namespace Am.Git
+{
+    // Writer for git's version-2 pack index (`pack-<hex>.idx`), so a
+    // repo cloned by am-git is readable by real git with no extra
+    // steps (`git status` / `git log` / `git fsck` all work directly).
+    //
+    // Layout (Documentation/technical/pack-format.txt, "Version 2
+    // pack-*.idx files"):
+    //
+    //   magic FF 74 4F 63, version 2 (4 bytes BE)
+    //   fanout: 256 x 4-byte BE cumulative counts by first SHA byte
+    //   sorted 20-byte SHAs (raw byte order == lowercase hex order)
+    //   4-byte CRC32 per object, in SHA order — CRC of the object's
+    //     raw pack entry (header included), from its offset to the
+    //     next entry's offset; the last entry ends at packLen-20
+    //   4-byte offsets, in SHA order; an offset >= 2^31 has its MSB
+    //     set and indexes into a following 8-byte large-offset table
+    //   8-byte BE large offsets (only for entries that need one)
+    //   20-byte pack checksum (the pack's trailing SHA-1)
+    //   20-byte SHA-1 of everything before it in the .idx
+    //
+    // buildIndexBytes is a pure function (pack bytes + sha->offset map
+    // -> .idx bytes) so it can be unit-tested against real git output.
+    class GitPackIndexWriter
+    {
+        import Am.Lang
+        import Am.Collections
+        import Am.Crypto
+        import Am.Z
+
+        // The pack's canonical file name: `pack-<hex>.pack`, where
+        // <hex> is the trailing 20-byte SHA-1 checksum of the pack.
+        static fun packFileName(packBytes: UByte[]): String {
+            return "pack-" + GitPackIndexWriter.packChecksumHex(packBytes) + ".pack"
+        }
+
+        // Hex of the pack's trailing 20-byte SHA-1 checksum.
+        static fun packChecksumHex(packBytes: UByte[]): String {
+            var n = packBytes.length()
+            var trailer = new UByte[20UI]
+            var k = 0UI
+            while (k < 20UI) {
+                trailer[k] = packBytes[(n - 20UI + k)]
+                k++
+            }
+            return HexUtil.toHex(trailer)
+        }
+
+        // Write the .idx next to `packPath` (`<pack>.pack` ->
+        // `<pack>.idx`), exactly where git expects to find it.
+        static fun writeIndex(packPath: String, packBytes: UByte[], offsets: HashMap<String, Long>) {
+            var idxPath = packPath
+            if (packPath.endsWith(".pack")) {
+                idxPath = packPath.substring(0UI, (packPath.length() - 5).toUInt()) + ".idx"
+            } else {
+                idxPath = packPath + ".idx"
+            }
+            Repository.writeBytes(idxPath, GitPackIndexWriter.buildIndexBytes(packBytes, offsets))
+        }
+
+        // Pure function: pack bytes + sha->offset map (what
+        // PackIndexer.buildIndex returns) -> the .idx v2 bytes.
+        static fun buildIndexBytes(packBytes: UByte[], offsets: HashMap<String, Long>): UByte[] {
+            var keys = offsets.buildKeys()
+            var count = keys.getSize()
+            // Raw SHA byte order == lowercase hex string order.
+            GitPackIndexWriter.sortByHex(keys)
+
+            // Each entry's bytes run from its offset to the next
+            // larger offset; the last entry ends at packLen-20.
+            var sortedOffsets = List<Long>.newList<Long>()
+            var i = 0
+            while (i < count) {
+                sortedOffsets.add(offsets.get(keys.get(i)))
+                i = i + 1
+            }
+            GitPackIndexWriter.sortLongs(sortedOffsets)
+            var packLen = packBytes.length().toInt()
+            var endOf = new HashMap<Long, Long>()
+            var oi = 0
+            while (oi < count) {
+                var o = sortedOffsets.get(oi)
+                var end: Long = (packLen - 20).toLong()
+                if (oi + 1 < count) {
+                    end = sortedOffsets.get(oi + 1)
+                }
+                endOf.set(o, end)
+                oi = oi + 1
+            }
+
+            // Fanout: cumulative counts by first SHA byte.
+            var fanout = new Int[256]
+            i = 0
+            while (i < 256) {
+                fanout[i] = 0
+                i = i + 1
+            }
+            i = 0
+            while (i < count) {
+                var shaBytes = HexUtil.fromHex(keys.get(i))
+                var b = shaBytes[0UI].toInt()
+                fanout[b] = fanout[b] + 1
+                i = i + 1
+            }
+            var cum = 0
+            i = 0
+            while (i < 256) {
+                cum = cum + fanout[i]
+                fanout[i] = cum
+                i = i + 1
+            }
+
+            // Offsets >= 2^31 are stored as MSB-set index into a
+            // trailing 8-byte table; collect those while writing.
+            var large = List<Long>.newList<Long>()
+            var largeIndex = new HashMap<Long, Int>()
+
+            var buf = List<UByte>.newList<UByte>()
+            buf.add(255UB)
+            buf.add(116UB)
+            buf.add(79UB)
+            buf.add(99UB)
+            GitPackIndexWriter.appendBE32(buf, 2UI)
+            i = 0
+            while (i < 256) {
+                GitPackIndexWriter.appendBE32(buf, fanout[i].toUInt())
+                i = i + 1
+            }
+            // Sorted SHAs.
+            i = 0
+            while (i < count) {
+                var shaBytes = HexUtil.fromHex(keys.get(i))
+                var k = 0UI
+                while (k < 20UI) {
+                    buf.add(shaBytes[k])
+                    k++
+                }
+                i = i + 1
+            }
+            // CRC32 per object, in SHA order, over the raw pack entry.
+            i = 0
+            while (i < count) {
+                var off = offsets.get(keys.get(i))
+                var end = endOf.get(off).toInt()
+                var start = off.toInt()
+                var slice = new UByte[(end - start).toUInt()]
+                var k = 0
+                while (k < end - start) {
+                    slice[k.toUInt()] = packBytes[(start + k).toUInt()]
+                    k = k + 1
+                }
+                GitPackIndexWriter.appendBE32(buf, Zlib.crc32(slice))
+                i = i + 1
+            }
+            // 4-byte offsets, in SHA order.
+            i = 0
+            while (i < count) {
+                var off = offsets.get(keys.get(i))
+                if (off >= 2147483648L) {
+                    var li: Int
+                    if (largeIndex.containsKey(off)) {
+                        li = largeIndex.get(off)
+                    } else {
+                        li = large.getSize()
+                        large.add(off)
+                        largeIndex.set(off, li)
+                    }
+                    GitPackIndexWriter.appendBE32(buf, 2147483648UI + li.toUInt())
+                } else {
+                    GitPackIndexWriter.appendBE32(buf, off.toInt().toUInt())
+                }
+                i = i + 1
+            }
+            // 8-byte large-offset table.
+            i = 0
+            while (i < large.getSize()) {
+                GitPackIndexWriter.appendBE64(buf, large.get(i))
+                i = i + 1
+            }
+            // Pack checksum: the pack's trailing 20 bytes.
+            var n = packBytes.length()
+            var k = 0UI
+            while (k < 20UI) {
+                buf.add(packBytes[(n - 20UI + k)])
+                k++
+            }
+            // Trailing SHA-1 of everything written so far.
+            var body = buf.toArray()
+            var digest = Sha1.digest(body)
+            var out = new UByte[body.length() + 20UI]
+            k = 0UI
+            while (k < body.length()) {
+                out[k] = body[k]
+                k++
+            }
+            var j = 0UI
+            while (j < 20UI) {
+                out[body.length() + j] = digest[j]
+                j++
+            }
+            return out
+        }
+
+        // ---- helpers ---------------------------------------------
+
+        // Byte-wise comparison of lowercase hex strings; identical to
+        // raw byte order of the decoded SHAs ('0'-'9' < 'a'-'f' and
+        // nibble order matches byte order).
+        private static fun compareHex(a: String, b: String): Int {
+            var la: UInt = a.length().toUInt()
+            var lb: UInt = b.length().toUInt()
+            var min: UInt = la
+            if (lb < min) {
+                min = lb
+            }
+            var i: UInt = 0UI
+            while (i < min) {
+                var ca = a.characterAt(i).toInt()
+                var cb = b.characterAt(i).toInt()
+                if (ca != cb) {
+                    return ca - cb
+                }
+                i++
+            }
+            return la.toInt() - lb.toInt()
+        }
+
+        private static fun sortByHex(list: List<String>) {
+            var n = list.getSize()
+            var i = 0
+            while (i < n - 1) {
+                var j = 0
+                while (j < n - 1 - i) {
+                    if (GitPackIndexWriter.compareHex(list.get(j), list.get(j + 1)) > 0) {
+                        var t = list.get(j)
+                        list.set(j, list.get(j + 1))
+                        list.set(j + 1, t)
+                    }
+                    j = j + 1
+                }
+                i = i + 1
+            }
+        }
+
+        private static fun sortLongs(list: List<Long>) {
+            var n = list.getSize()
+            var i = 0
+            while (i < n - 1) {
+                var j = 0
+                while (j < n - 1 - i) {
+                    if (list.get(j) > list.get(j + 1)) {
+                        var t = list.get(j)
+                        list.set(j, list.get(j + 1))
+                        list.set(j + 1, t)
+                    }
+                    j = j + 1
+                }
+                i = i + 1
+            }
+        }
+
+        private static fun appendBE32(buf: List<UByte>, v: UInt) {
+            buf.add(((v / 16777216UI) & 255UI).toUByte())
+            buf.add(((v / 65536UI)    & 255UI).toUByte())
+            buf.add(((v / 256UI)      & 255UI).toUByte())
+            buf.add((v & 255UI).toUByte())
+        }
+
+        private static fun appendBE64(buf: List<UByte>, value: Long) {
+            var parts = new UByte[8UI]
+            var v = value
+            var k = 0
+            while (k < 8) {
+                parts[k.toUInt()] = (v & 255L).toInt().toUByte()
+                v = v / 256L
+                k = k + 1
+            }
+            k = 7
+            while (k >= 0) {
+                buf.add(parts[k.toUInt()])
+                k = k - 1
+            }
+        }
+    }
+}
