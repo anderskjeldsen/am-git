@@ -68,6 +68,14 @@ namespace Am.Git
                     continue
                 }
                 var line = frame.textPayload()
+                // Asked for protocol v1 (Git-Protocol: version=1), a server
+                // such as GitHub answers with a "version 1" line before the
+                // refs. It is not a ref: taking it for the first one left the
+                // real HEAD line (and its \0 capabilities) parsed as a plain
+                // ref, so headSha() found no HEAD and every clone failed.
+                if (firstReal && line.startsWith("version ")) {
+                    continue
+                }
                 if (firstReal) {
                     firstReal = false
                     // First ref line: "<sha> <name>\0<cap1> <cap2> ..."
