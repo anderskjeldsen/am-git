@@ -116,6 +116,41 @@ platforms:
       # that wedges pre-main. Needs KEEP() support before it's safe.
       - -s
 
+  # AROS x86_64 ABIv11 (AROS.games). Built inside aros-x86_64-native:latest
+  # (am-ide/docker/aros-x86_64: x86_64-aros-gcc 13.4.0, SDK-202609 sysroot).
+  # Same flags as am-ide's aros-x86-64: AROS's loader refuses COMMON symbols,
+  # the driver rejects -pthread (and -noixemul, which am-ssl's placeholder
+  # platform adds), and -ffixed-r12 keeps GCC 13 from clobbering the ABIv11
+  # library base register around library calls.
+  # zlib and OpenSSL's libcrypto (am-crypto's libc natives: SHA1/SHA256/MD5,
+  # HMAC, PBKDF2) come from the SDK (libz.a, OpenSSL 1.1.0h libcrypto.a).
+  # Shared AROS base: am-lang-core (and am-uix etc.) keep their AROS natives
+  # under native-c/aros, staged only when the chain contains `aros`.
+  - id: aros
+    abstract: true
+    extends: libc
+  - id: aros-x86-64
+    extends: aros
+    gccCommand: x86_64-aros-gcc -O2
+    gccAdditionalOptions:
+      - -fno-common
+      - -D_REENTRANT
+      - -ffixed-r12
+    gccRemoveOptions:
+      - -noixemul
+    gccAdditionalLibraries:
+      - crypto
+      - z
+      - pthread
+    # The SDK has no getaddrinfo/freeaddrinfo/inet_ntop; this shim (a copy of
+    # am-ide's src/native-c/aros-x86-64/aros_bsdsocket_shim.c) routes them to
+    # bsdsocket.library. Belongs in am-net eventually.
+    additionalCSources:
+      - inputFilename: aros_bsdsocket_shim.c
+        outputFilename: aros_bsdsocket_shim.o
+    additionalLinkerFlags:
+      - -s
+
 buildTargets:
   - id: amigaos_docker
     platform: amigaos
@@ -149,3 +184,11 @@ buildTargets:
     dockerBuild:
       image: amigadev/crosstools:ppc-morphos
       buildPath: /work
+
+  # Run amlc inside aros-x86_64-native:latest (no docker socket there):
+  #   docker run --rm -v <workspace>:/host -w /host/<this dir> \
+  #     aros-x86_64-native:latest java -jar <amlc.jar> build . -bt aros-x86-64 -lpp <workspace>
+  # No treeShake: it drops Am.Lang.ArithmeticException, which am-lang-core's
+  # libc/core.h includes unconditionally (the AROS build then fails).
+  - id: aros-x86-64
+    platform: aros-x86-64
