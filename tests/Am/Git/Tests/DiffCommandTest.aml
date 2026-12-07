@@ -142,5 +142,16 @@ namespace Am.Git.Tests {
             }
             CheckoutClientTest.deleteRecursive("./testdiffwt")
         }
+
+        // A "." work tree must not reach the file system as "./x":
+        // AmigaOS has no "." for the current directory (diff on the
+        // Amiga showed every modified file as emptied).
+        test workFilePathDropsDot() {
+            Assert.assertEquals("notes.txt", DiffCommand.workFilePath(".", "notes.txt"))
+            Assert.assertEquals("a/b.txt", DiffCommand.workFilePath("./", "a/b.txt"))
+            Assert.assertEquals("wt/x", DiffCommand.workFilePath("wt", "x"))
+            Assert.assertEquals("wt/x", DiffCommand.workFilePath("wt/", "x"))
+            Assert.assertEquals("DH1:x", DiffCommand.workFilePath("DH1:", "x"))
+        }
     }
 }
