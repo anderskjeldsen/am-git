@@ -122,14 +122,21 @@ namespace Am.Git
                 }
                 pos = pos + 1
 
-                // Filename - bytes up to the NUL. We treat the bytes
-                // as UTF-8 (git stores names as raw bytes, but ASCII
-                // is the common case and UTF-8 names round-trip).
-                var nameSb = new StringBuilder()
+                // Filename - raw bytes up to the NUL, decoded as UTF-8
+                // (what git, TreeBuilder and the index all use). Adding
+                // each byte as its own character turned "æ" into "Ã¦"
+                // (Redmine #972).
+                var nameStart = pos
                 while (treeBytes[pos.toUInt()] != 0UB) {
-                    nameSb.addChar(treeBytes[pos.toUInt()].toUShort())
                     pos = pos + 1
                 }
+                var nameBytes = new UByte[(pos - nameStart).toUInt()]
+                var nb = 0
+                while (nb < pos - nameStart) {
+                    nameBytes[nb.toUInt()] = treeBytes[(nameStart + nb).toUInt()]
+                    nb = nb + 1
+                }
+                var name = String.fromBytes(nameBytes, "UTF-8")
                 pos = pos + 1
 
                 // 20 raw SHA bytes - hex-encode for use as a map key.
@@ -142,7 +149,7 @@ namespace Am.Git
                 pos = pos + 20
 
                 entries.add(new TreeEntry(modeSb.toString(),
-                                           nameSb.toString(),
+                                           name,
                                            HexUtil.toHex(rawSha)))
             }
             return entries
