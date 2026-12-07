@@ -821,16 +821,18 @@ namespace Am.Git
                         // that DIFFERS is left alone — the entry keeps
                         // describing the staged blob.
                         if (entry != null && idx != null && entry.sha == sha) {
-                            entry.size = f.getSize().toUInt()
-                            var mtimeMs = f.getLastModified()
-                            var mtimeSec: UInt = 0UI
-                            if (mtimeMs > 0L) {
-                                mtimeSec = (mtimeMs / 1000L).toUInt()
+                            if (!FileStat.refreshEntry(entry, dirPath + "/" + name)) {
+                                entry.size = f.getSize().toUInt()
+                                var mtimeMs = f.getLastModified()
+                                var mtimeSec: UInt = 0UI
+                                if (mtimeMs > 0L) {
+                                    mtimeSec = (mtimeMs / 1000L).toUInt()
+                                }
+                                entry.mtimeSeconds = mtimeSec
+                                entry.mtimeNanos = 0UI
+                                entry.ctimeSeconds = mtimeSec
+                                entry.ctimeNanos = 0UI
                             }
-                            entry.mtimeSeconds = mtimeSec
-                            entry.mtimeNanos = 0UI
-                            entry.ctimeSeconds = mtimeSec
-                            entry.ctimeNanos = 0UI
                             idx.statsDirty = true
                         }
                     }

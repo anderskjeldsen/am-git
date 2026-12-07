@@ -126,6 +126,40 @@ namespace Am.Git.Tests {
             StatusReportTest.cleanup()
         }
 
+        // refreshStatsFromDisk must fill the FULL lstat stat cache
+        // (ctime/mtime sec+nsec, dev, ino, uid, gid, size), not just
+        // mtime seconds — real git compares all of these with lstat,
+        // and with partial data its first `git status` after an am-git
+        // clone re-hashes every file and rewrites .git/index.
+        test refreshStatsFillsFullLstatFields() {
+            StatusReportTest.scaffold()
+            try {
+                var idx = GitIndex.read("./testsr/.git")
+                idx.refreshStatsFromDisk("./testsr")
+                idx.write("./testsr/.git")
+
+                var e = GitIndex.read("./testsr/.git").findByPath("a.txt")
+                if (e == null) {
+                    throw new Exception("a.txt missing after refresh")
+                }
+                Assert.assertEquals(4UI, e.size)  // "two\n"
+                Assert.assertTrue(e.ino != 0UI)   // reliable on Linux
+                Assert.assertTrue(e.mtimeSeconds > 0UI)
+                Assert.assertTrue(e.ctimeSeconds > 0UI)
+                Assert.assertTrue(e.mtimeNanos != 0UI || e.ctimeNanos != 0UI)
+
+                // am-git status still reports the file clean: the fast
+                // path compares size + mtime seconds, which the full
+                // stat fills correctly.
+                var st = StatusReport.pathStatus("./testsr/.git", "./testsr")
+                Assert.assertEquals(0, st.buildKeys().getSize())
+            } catch (ex: Exception) {
+                StatusReportTest.cleanup()
+                throw ex
+            }
+            StatusReportTest.cleanup()
+        }
+
         // ---- fixture ---------------------------------------------------
 
         // Reuses CheckoutClientTest's raw-object helpers so the two
