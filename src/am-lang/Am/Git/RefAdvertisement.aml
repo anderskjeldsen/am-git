@@ -174,12 +174,35 @@ namespace Am.Git
             return null
         }
 
-        // Best-effort: determine which `refs/heads/<x>` ref currently
-        // shares HEAD's SHA. The smart-HTTP v1 advertisement doesn't
-        // explicitly tell us which branch HEAD tracks, so we infer it
-        // from the SHA. Falls back to "main" when unknown - matching
-        // what `git clone` does today.
+        // The branch HEAD points at, as reported by the server's
+        // `symref=HEAD:refs/heads/<x>` capability on the first ref line
+        // (capabilities follow a NUL after the first ref name). Returns
+        // the bare branch name, or null when no such capability was sent.
+        fun headSymrefBranch(): String? {
+            var i = 0
+            while (i < this.capabilities.length().toInt()) {
+                var c = this.capabilities[i.toUInt()]
+                var prefix = "symref=HEAD:refs/heads/"
+                if (c.startsWith(prefix)) {
+                    return c.substringToEnd(prefix.length().toUInt())
+                }
+                i++
+            }
+            return null
+        }
+
+        // Which `refs/heads/<x>` ref HEAD tracks. The server tells us
+        // explicitly via the `symref=HEAD:...` capability - prefer that,
+        // because several branches can share HEAD's commit and the SHA
+        // match below would just pick the alphabetically first one. Only
+        // when no symref was sent do we fall back to inferring from the
+        // SHA. Falls back to "main" when unknown - matching what
+        // `git clone` does today.
         fun defaultBranch(): String {
+            var symref = this.headSymrefBranch()
+            if (symref != null) {
+                return symref
+            }
             var head = this.headSha()
             if (head != null) {
                 var i = 0
