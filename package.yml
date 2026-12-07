@@ -142,12 +142,6 @@ platforms:
       - crypto
       - z
       - pthread
-    # The SDK has no getaddrinfo/freeaddrinfo/inet_ntop; this shim (a copy of
-    # am-ide's src/native-c/aros-x86-64/aros_bsdsocket_shim.c) routes them to
-    # bsdsocket.library. Belongs in am-net eventually.
-    additionalCSources:
-      - inputFilename: aros_bsdsocket_shim.c
-        outputFilename: aros_bsdsocket_shim.o
     additionalLinkerFlags:
       - -s
 
