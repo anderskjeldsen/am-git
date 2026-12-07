@@ -159,19 +159,23 @@ namespace Am.Git
             }
         }
 
-        // git's subtree_name_cmp: shorter name first; equal lengths
-        // fall back to byte-wise comparison.
+        // git's subtree_name_cmp (cache-tree.c): compare the UTF-8 BYTE
+        // length first, then memcmp over the bytes as unsigned values.
+        // NOT the character length/characters: for non-ASCII names the
+        // two orders differ (e.g. "æøå" is 3 chars but 6 bytes, so git
+        // sorts it after the 4-byte "abcd").
         private static fun compareSubtreeNames(a: String, b: String): Int {
-            var la = a.length()
-            var lb = b.length()
+            var ba = a.toBytes("UTF-8")
+            var bb = b.toBytes("UTF-8")
+            var la = ba.length()
+            var lb = bb.length()
             if (la != lb) {
-                return la - lb
+                return la.toInt() - lb.toInt()
             }
-            var min: UInt = a.length().toUInt()
             var i: UInt = 0UI
-            while (i < min) {
-                var ca = a.characterAt(i).toInt()
-                var cb = b.characterAt(i).toInt()
+            while (i < la) {
+                var ca = ba[i].toInt()
+                var cb = bb[i].toInt()
                 if (ca != cb) {
                     return ca - cb
                 }
