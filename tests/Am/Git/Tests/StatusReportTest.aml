@@ -143,10 +143,17 @@ namespace Am.Git.Tests {
                     throw new Exception("a.txt missing after refresh")
                 }
                 Assert.assertEquals(4UI, e.size)  // "two\n"
-                Assert.assertTrue(e.ino != 0UI)   // reliable on Linux
                 Assert.assertTrue(e.mtimeSeconds > 0UI)
-                Assert.assertTrue(e.ctimeSeconds > 0UI)
-                Assert.assertTrue(e.mtimeNanos != 0UI || e.ctimeNanos != 0UI)
+                // The full lstat fields only exist where FileStat has a
+                // real implementation (libc). On AmigaOS the stub
+                // reports false and the partial File-based stat is kept,
+                // so the suite must still pass there (amigaos-amiberry).
+                var probe = new ULong[9UI]
+                if (FileStat.lstat("./testsr/a.txt", probe)) {
+                    Assert.assertTrue(e.ino != 0UI)
+                    Assert.assertTrue(e.ctimeSeconds > 0UI)
+                    Assert.assertTrue(e.mtimeNanos != 0UI || e.ctimeNanos != 0UI)
+                }
 
                 // am-git status still reports the file clean: the fast
                 // path compares size + mtime seconds, which the full
