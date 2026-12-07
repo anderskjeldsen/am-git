@@ -1,0 +1,78 @@
+namespace Am.Git.Tests {
+
+    // ConsoleText.toLatin1 - what am-git prints on an AmigaOS console
+    // window (ISO-8859-1). Runs on every platform: the conversion is
+    // plain AmLang, only the "is this an Amiga console" check is native.
+    class ConsoleTextTest {
+        import Am.Lang
+        import Am.Git
+        import Am.Tests
+
+        private static fun bytesOf(s: String): String {
+            var b = s.toBytes("UTF-8")
+            var sb = new StringBuilder()
+            var i: UInt = 0UI
+            while (i < b.length()) {
+                if (i > 0UI) {
+                    sb.add(" ")
+                }
+                sb.add(b[i].toInt().toString())
+                i++
+            }
+            return sb.toString()
+        }
+
+        test asciiIsUnchanged() {
+            var s = "modified: src/a.txt"
+            Assert.assertEquals(s, ConsoleText.toLatin1(s))
+        }
+
+        // æ ø å are in ISO-8859-1: one byte each.
+        test latin1LettersBecomeOneByte() {
+            Assert.assertEquals("98 108 229 98 230 114", ConsoleTextTest.bytesOf(ConsoleText.toLatin1("blåbær")))
+            Assert.assertEquals("196 214 220 223", ConsoleTextTest.bytesOf(ConsoleText.toLatin1("ÄÖÜß")))
+        }
+
+        test typographicCharactersGetAsciiStandIns() {
+            Assert.assertEquals("'a' \"b\" - - ... EUR",
+                ConsoleText.toLatin1("‘a’ “b” – — … €"))
+        }
+
+        test charactersOutsideLatin1BecomeQuestionMarks() {
+            Assert.assertEquals("x?y", ConsoleText.toLatin1("x日y"))
+            Assert.assertEquals("x?y", ConsoleText.toLatin1("x😀y"))
+        }
+
+        // U+009B is the 8-bit CSI on the Amiga console; U+0080-U+009F
+        // must never reach it as raw bytes.
+        test c1ControlsBecomeQuestionMarks() {
+            var raw = new UByte[4UI]
+            raw[0UI] = 97UB     // a
+            raw[1UI] = 194UB   // U+009B
+            raw[2UI] = 155UB
+            raw[3UI] = 98UB     // b
+            Assert.assertEquals("a?b", ConsoleText.toLatin1(String.fromBytes(raw, "UTF-8")))
+        }
+
+        // A line from a file that is already ISO-8859-1 (written on the
+        // Amiga) is not UTF-8: its bytes pass through, so it still shows
+        // correctly.
+        test invalidUtf8PassesThrough() {
+            var raw = new UByte[3UI]
+            raw[0UI] = 98UB     // b
+            raw[1UI] = 108UB    // l
+            raw[2UI] = 229UB    // å in ISO-8859-1
+            var s = String.fromBytes(raw, "UTF-8")
+            Assert.assertEquals("98 108 229", ConsoleTextTest.bytesOf(ConsoleText.toLatin1(s)))
+        }
+
+        // Truncated and overlong sequences are not UTF-8 either.
+        test malformedSequencesPassThrough() {
+            var raw = new UByte[3UI]
+            raw[0UI] = 192UB   // overlong lead byte
+            raw[1UI] = 128UB
+            raw[2UI] = 229UB   // lead byte with nothing after it
+            Assert.assertEquals("192 128 229", ConsoleTextTest.bytesOf(ConsoleText.toLatin1(String.fromBytes(raw, "UTF-8"))))
+        }
+    }
+}

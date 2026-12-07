@@ -71,7 +71,7 @@ namespace Am.Git
             if (head.commitSha != null) {
                 var store = new ObjectStore(gitDir)
                 if (!store.has(head.commitSha)) {
-                    ("status: HEAD commit " + head.commitSha + " not in object store").println()
+                    ConsoleText.println("status: HEAD commit " + head.commitSha + " not in object store")
                     return 0
                 }
                 var commitObj = store.read(head.commitSha)
@@ -208,7 +208,7 @@ namespace Am.Git
                           unmergedList.getSize()
             if (changed == 0) {
                 if (!porcelain) {
-                    "nothing to commit, working tree clean".println()
+                    ConsoleText.println("nothing to commit, working tree clean")
                 }
                 return 0
             }
@@ -220,7 +220,7 @@ namespace Am.Git
             while (ui < unmergedList.getSize()) {
                 var path = unmergedList.get(ui)
                 var xy = idx.unmergedXY(path)
-                (xy + " " + path).println()
+                ConsoleText.println(xy + " " + path)
                 ui = ui + 1
             }
             // First column = staged status, second = unstaged status,
@@ -404,7 +404,7 @@ namespace Am.Git
             var changed = modified.getSize() + deleted.getSize() + untracked.getSize()
             if (changed == 0) {
                 if (!porcelain) {
-                    "nothing to commit, working tree clean".println()
+                    ConsoleText.println("nothing to commit, working tree clean")
                 }
                 return 0
             }
@@ -416,11 +416,11 @@ namespace Am.Git
 
         private static fun printBranchHeader(head: HeadInfo) {
             if (head.detached) {
-                ("HEAD detached at " + head.commitSha).println()
+                ConsoleText.println("HEAD detached at " + head.commitSha)
             } else if (head.commitSha == null) {
-                ("On branch " + head.branch + " - no commits yet").println()
+                ConsoleText.println("On branch " + head.branch + " - no commits yet")
             } else {
-                ("On branch " + head.branch).println()
+                ConsoleText.println("On branch " + head.branch)
             }
         }
 
@@ -430,7 +430,7 @@ namespace Am.Git
             StatusReport.sortBytewise(paths)
             var p = 0
             while (p < paths.getSize()) {
-                (prefix + paths.get(p)).println()
+                ConsoleText.println(prefix + paths.get(p))
                 p = p + 1
             }
         }

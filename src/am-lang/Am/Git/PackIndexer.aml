@@ -63,7 +63,7 @@ namespace Am.Git
                 off = nextOut[0UI]
                 i = i + 1
                 if ((i % 1000) == 0) {
-                    ("Indexed " + i.toString() + "/" + total.toString() + " pack entries").println()
+                    ConsoleText.println("Indexed " + i.toString() + "/" + total.toString() + " pack entries")
                 }
             }
 
@@ -80,7 +80,7 @@ namespace Am.Git
                 indexer.offsets.set(sha, pending.get(d))
                 d = d + 1
                 if ((d % 500) == 0) {
-                    ("Resolved " + d.toString() + "/" + pending.getSize().toString() + " deltas").println()
+                    ConsoleText.println("Resolved " + d.toString() + "/" + pending.getSize().toString() + " deltas")
                 }
             }
 

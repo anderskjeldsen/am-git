@@ -231,7 +231,7 @@ namespace Am.Git
                     used = used + chunk
                 } else if (band == 2) {
                     var msg = String.fromBytes(UploadPackTransport.sliceBytes(payload, 1, payload.length().toInt() - 1), "UTF-8")
-                    ("remote: " + msg.trim()).println()
+                    ConsoleText.println("remote: " + msg.trim())
                 } else if (band == 3) {
                     var msg = String.fromBytes(UploadPackTransport.sliceBytes(payload, 1, payload.length().toInt() - 1), "UTF-8")
                     throw new Exception("Server reported fatal error: " + msg)

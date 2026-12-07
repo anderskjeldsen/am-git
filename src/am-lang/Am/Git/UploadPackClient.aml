@@ -110,10 +110,10 @@ namespace Am.Git
         // operation. On libc `ssh` already handles first-connect on its
         // own /dev/tty, so this mainly matters for bebbossh on AmigaOS.
         static fun forwardHostKeyTrust(url: GitUrl) {
-            ("The ssh host key for " + url.host + " is not trusted yet.").println()
-            "Answer the prompt below to trust it (needed once per host):".println()
+            ConsoleText.println("The ssh host key for " + url.host + " is not trusted yet.")
+            ConsoleText.println("Answer the prompt below to trust it (needed once per host):")
             var code = Process.run(url.sshTrustCommand())
-            ("(host-key trust step finished, exit " + code.toString() + ")").println()
+            ConsoleText.println("(host-key trust step finished, exit " + code.toString() + ")")
         }
 
         private fun sshPack(wants: List<String>, haves: List<String>, capabilities: String,

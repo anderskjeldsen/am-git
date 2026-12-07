@@ -34,21 +34,21 @@ namespace Am.Git
         static fun clone(remoteUrl: String, targetDir: String, depth: Int) {
             var url = GitUrl.parse(remoteUrl)
             if (depth > 0) {
-                ("Cloning " + url.toString() + " into " + targetDir + " (depth " + depth.toString() + ")").println()
+                ConsoleText.println("Cloning " + url.toString() + " into " + targetDir + " (depth " + depth.toString() + ")")
             } else {
-                ("Cloning " + url.toString() + " into " + targetDir).println()
+                ConsoleText.println("Cloning " + url.toString() + " into " + targetDir)
             }
 
             var client = new UploadPackClient(url)
             var advertisement = client.getAdvertisement()
-            ("Server advertised " + advertisement.refs.length().toString() + " refs").println()
+            ConsoleText.println("Server advertised " + advertisement.refs.length().toString() + " refs")
 
             var headSha = advertisement.headSha()
             if (headSha == null) {
                 throw new Exception("Server did not advertise a HEAD ref - repository may be empty")
             }
             var defaultBranch = advertisement.defaultBranch()
-            ("HEAD: " + headSha + " -> refs/heads/" + defaultBranch).println()
+            ConsoleText.println("HEAD: " + headSha + " -> refs/heads/" + defaultBranch)
 
             var wants = CloneClient.wantsFromAdvertisement(advertisement)
             var haves = List<String>.newList<String>()
@@ -56,10 +56,10 @@ namespace Am.Git
             var packBytes = client.getPack(
                 wants, haves, UploadPackTransport.defaultCapabilities, depth, shallowShas)
             client.close()
-            ("Received packfile: " + packBytes.length().toString() + " bytes").println()
+            ConsoleText.println("Received packfile: " + packBytes.length().toString() + " bytes")
 
             var header = PackHeader.parse(packBytes)
-            ("Pack version " + header.version.toString() + " with " + header.objectCount.toString() + " objects").println()
+            ConsoleText.println("Pack version " + header.version.toString() + " with " + header.objectCount.toString() + " objects")
 
             var packPath = CloneClient.writeRepository(targetDir, remoteUrl, advertisement, defaultBranch, packBytes)
 
@@ -73,7 +73,7 @@ namespace Am.Git
                     shi = shi + 1
                 }
                 shSb.toString().writeToFile(targetDir + "/.git/shallow")
-                ("Shallow clone - " + shallowShas.getSize().toString() + " boundary commit(s) in .git/shallow").println()
+                ConsoleText.println("Shallow clone - " + shallowShas.getSize().toString() + " boundary commit(s) in .git/shallow")
             }
 
             // Index the pack STREAMING (PackIndexer) instead of expanding
@@ -83,9 +83,9 @@ namespace Am.Git
             // on real AmigaOS ("clone failed: HELP@"). The indexer SHAs
             // each object and drops its content immediately; peak memory
             // is the pack bytes plus one delta chain.
-            "Indexing pack (streaming)...".println()
+            ConsoleText.println("Indexing pack (streaming)...")
             var offsets = PackIndexer.buildIndex(packBytes)
-            ("Indexed " + offsets.getSize().toString() + " objects").println()
+            ConsoleText.println("Indexed " + offsets.getSize().toString() + " objects")
 
             // Persist the .amidx next to the pack so every later command
             // (status, log, show, ...) takes ObjectStore's lazy fast path
@@ -107,11 +107,11 @@ namespace Am.Git
             // in-memory pack bytes on demand, written, and dropped. We
             // deliberately do NOT re-read the pack from disk here — that
             // round-trip once failed silently on AmigaOS.
-            "Checking out working tree...".println()
+            ConsoleText.println("Checking out working tree...")
             var lazyPack = new LazyPack(packBytes, offsets)
             var workTree = new LazyWorkTree(targetDir, lazyPack)
             var fileCount = workTree.checkout(headSha)
-            ("Wrote " + fileCount.toString() + " files into " + targetDir).println()
+            ConsoleText.println("Wrote " + fileCount.toString() + " files into " + targetDir)
 
             // Seed `.git/index` from HEAD's tree so the new repo reports
             // clean in `am-git status` straight after clone. Without this
@@ -125,12 +125,12 @@ namespace Am.Git
             // the seeded entries are all-zero and every later `status`
             // re-hashes the entire clone.
             seededIdx.refreshStatsFromDisk(targetDir)
-            ("Seeded index with " + seededIdx.entries.getSize().toString() + " entries").println()
+            ConsoleText.println("Seeded index with " + seededIdx.entries.getSize().toString() + " entries")
             seededIdx.write(gitDir)
             // Verify the file landed: round-trip through read() so we
             // notice silent on-disk truncation (suspected on AmigaOS).
             var verifyIdx = GitIndex.read(gitDir)
-            ("Index on disk now has " + verifyIdx.entries.getSize().toString() + " entries").println()
+            ConsoleText.println("Index on disk now has " + verifyIdx.entries.getSize().toString() + " entries")
         }
 
         // Wants for a full clone: every advertised ref under refs/heads/
@@ -198,7 +198,7 @@ namespace Am.Git
             // written next to it by the caller.
             var packPath = repo.objectsPackDir() + "/" + GitPackIndexWriter.packFileName(packBytes)
             Repository.writeBytes(packPath, packBytes)
-            ("Wrote pack to " + packPath).println()
+            ConsoleText.println("Wrote pack to " + packPath)
             return packPath
         }
     }

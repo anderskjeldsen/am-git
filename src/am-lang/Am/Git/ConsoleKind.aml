@@ -1,0 +1,18 @@
+namespace Am.Git
+{
+    // Whether standard output is an AmigaOS console window. The Amiga
+    // console (and almost all Amiga software) shows text as ISO-8859-1,
+    // while git content and AmLang strings are UTF-8, so ConsoleText
+    // converts what it prints when this is true.
+    //
+    // libc (Linux / macOS / MorphOS): always false - those terminals
+    // take UTF-8 as is. AmigaOS: true only when Output() is interactive,
+    // so `am-git diff >patch` or a pipe still gets the raw bytes.
+    #implementationPlatforms "libc", "amigaos"
+    native class ConsoleKind
+    {
+        import Am.Lang
+
+        static native fun isAmigaConsole(): Bool
+    }
+}

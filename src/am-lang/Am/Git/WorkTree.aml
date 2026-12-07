@@ -79,9 +79,9 @@ namespace Am.Git
                     Repository.writeBytes(entryPath, blob.content)
                     written = written + 1
                 } else if (entry.isSubmodule()) {
-                    ("skipping submodule: " + entryPath).println()
+                    ConsoleText.println("skipping submodule: " + entryPath)
                 } else {
-                    ("skipping unknown mode " + entry.mode + " at " + entryPath).println()
+                    ConsoleText.println("skipping unknown mode " + entry.mode + " at " + entryPath)
                 }
                 i = i + 1
             }
