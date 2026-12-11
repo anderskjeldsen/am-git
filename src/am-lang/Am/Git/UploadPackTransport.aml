@@ -174,6 +174,44 @@ namespace Am.Git
         // its reply with `shallow <sha>` / `unshallow <sha>` lines +
         // a flush BEFORE the NAK. Without capturing them here they'd
         // fall into the raw-pack fallback and corrupt the pack.
+        // Server progress (side-band 2). Git ends each progress update with
+        // CR, so a terminal overwrites it in place, and ends a phase with
+        // LF ("Counting objects: 100% (23/23), done."). Printed raw, the
+        // updates ran together in a redirected file and on the Amiga console
+        // (#1166). Keep the latest CR update pending and print only lines
+        // that end with LF; flushProgress prints what is left at the end.
+        static var pendingProgress: String = ""
+
+        static fun printProgress(msg: String) {
+            var lines = msg.split(10US)
+            var i = 0
+            while (i < lines.length().toInt()) {
+                var parts = lines[i.toUInt()].split(13US)
+                var j = 0
+                while (j < parts.length().toInt()) {
+                    var p = parts[j.toUInt()].trim()
+                    if (p.length() > 0UI) {
+                        UploadPackTransport.pendingProgress = p
+                    }
+                    j = j + 1
+                }
+                // Every piece but the last was followed by LF, and the last
+                // one too when the message ends with LF (split drops the
+                // empty piece after a trailing separator): a finished line.
+                if (i < lines.length().toInt() - 1 || msg.endsWith("\n")) {
+                    UploadPackTransport.flushProgress()
+                }
+                i = i + 1
+            }
+        }
+
+        static fun flushProgress() {
+            if (UploadPackTransport.pendingProgress.length() > 0UI) {
+                ("remote: " + UploadPackTransport.pendingProgress).println()
+                UploadPackTransport.pendingProgress = ""
+            }
+        }
+
         static fun extractPackWithShallow(body: UByte[], shallowOut: List<String>): UByte[] {
             var reader = new PktLineReader(body)
             var sawAck = false
@@ -231,7 +269,7 @@ namespace Am.Git
                     used = used + chunk
                 } else if (band == 2) {
                     var msg = String.fromBytes(UploadPackTransport.sliceBytes(payload, 1, payload.length().toInt() - 1), "UTF-8")
-                    ("remote: " + msg.trim()).println()
+                    UploadPackTransport.printProgress(msg)
                 } else if (band == 3) {
                     var msg = String.fromBytes(UploadPackTransport.sliceBytes(payload, 1, payload.length().toInt() - 1), "UTF-8")
                     throw new Exception("Server reported fatal error: " + msg)
@@ -244,6 +282,7 @@ namespace Am.Git
                     used = used + chunk
                 }
             }
+            UploadPackTransport.flushProgress()
             return buf.subArray(0UI, used)
         }
 

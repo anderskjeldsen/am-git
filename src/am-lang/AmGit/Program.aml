@@ -16,10 +16,23 @@ namespace AmGit
         import Am.Collections
         import Am.Threading
 
-        static fun main(args: String[]) {
+        // The shell return code: 0, or RETURN_ERROR (10) once any command
+        // has failed (Program.fail, or a command's catch block). Before
+        // #1166 every failure still exited 0, so scripts and the studio
+        // could not tell a failed clone from a good one.
+        static var exitCode: Int = 0
+        static const EXIT_FAILED: Int = 10
+
+        // Print an error and mark the run as failed.
+        static fun fail(message: String) {
+            message.println()
+            Program.exitCode = Program.EXIT_FAILED
+        }
+
+        static fun main(args: String[]): Int {
             if (args.length() == 0UI) {
                 Program.printUsage()
-                return
+                return Program.EXIT_FAILED
             }
             var command = args[0UI]
             fast {
@@ -123,10 +136,11 @@ namespace AmGit
             } else if (command == "version" || command == "--version") {
                 Program.runVersion(args)
             } else {
-                ("am-git: unknown command '" + command + "'").println()
+                Program.fail("am-git: unknown command '" + command + "'")
                 Program.printUsage()
             }
             }
+            return Program.exitCode
         }
 
         // Hidden self-test for the native CommandChannel binding: spawn
@@ -241,7 +255,7 @@ namespace AmGit
                 }
                 if (first == "--unset") {
                     if (args.length() != 3UI) {
-                        "usage: am-git config --unset <key>".println()
+                        Program.fail("usage: am-git config --unset <key>")
                         return
                     }
                     Program.configUnset(args[2UI])
@@ -250,7 +264,7 @@ namespace AmGit
                 // Reject any other flag - keeps the door open for
                 // `--global` etc. without silently accepting them.
                 if (first.startsWith("--")) {
-                    ("config: unrecognised flag '" + first + "'").println()
+                    Program.fail("config: unrecognised flag '" + first + "'")
                     return
                 }
                 if (args.length() == 2UI) {
@@ -263,6 +277,7 @@ namespace AmGit
                 }
                 "usage: am-git config [--list | --unset <key> | <key> [<value>]]".println()
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 ("config: " + ex.message).println()
             }
         }
@@ -304,7 +319,7 @@ namespace AmGit
         private static fun configUnset(key: String) {
             var cfg = GitConfig.read(Program.gitDir())
             if (!cfg.unsetValue(key)) {
-                ("config: key '" + key + "' not set").println()
+                Program.fail("config: key '" + key + "' not set")
                 return
             }
             cfg.write(Program.gitDir())
@@ -324,6 +339,26 @@ namespace AmGit
         // resolveGitDir). Per-work-tree state (HEAD, index, MERGE_HEAD,
         // ...) lives there; refs, objects and config are in commonDir().
         private static var resolvedGitDir: String? = null
+
+        // The boundary commits of a shallow clone (.git/shallow, one SHA
+        // per line). Empty for a full clone.
+        static fun readShallow(): HashSet<String> {
+            var set = new HashSet<String>()
+            var f = new File(Program.gitDir() + "/shallow")
+            if (!f.exists() || f.isDirectory()) {
+                return set
+            }
+            var lines = String.readFromFile(Program.gitDir() + "/shallow").split(10US)
+            var i = 0
+            while (i < lines.length().toInt()) {
+                var s = lines[i.toUInt()].trim()
+                if (s.length() > 0UI) {
+                    set.add(s)
+                }
+                i = i + 1
+            }
+            return set
+        }
 
         static fun gitDir(): String {
             var d = Program.resolvedGitDir
@@ -369,7 +404,7 @@ namespace AmGit
                 if (alreadyExisted && !gitDirFile.isDirectory()) {
                     ("init: '" + gitDir + "' exists but is a file, not a drawer.").println()
                     ("init: in " + File.getCurrentDirectory()).println()
-                    "init: remove it and run init again.".println()
+                    Program.fail("init: remove it and run init again.")
                     return
                 }
 
@@ -399,7 +434,7 @@ namespace AmGit
                      File.getCurrentDirectory()).println()
                     "init: the filesystem refused to create the directory.".println()
                     "init: check the volume is writable, and that no other".println()
-                    "init: program (or a host-side editor) holds it open.".println()
+                    Program.fail("init: program (or a host-side editor) holds it open.")
                     return
                 }
 
@@ -425,13 +460,14 @@ namespace AmGit
                 }
                 ("" + verb + " empty am-git repository in " + gitDir).println()
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 ("init: " + ex.message).println()
             }
         }
 
         private static fun runClone(args: String[]) {
             if (args.length() < 2UI) {
-                "usage: am-git clone <url> [target-dir] [--depth <n>]".println()
+                Program.fail("usage: am-git clone <url> [target-dir] [--depth <n>]")
                 return
             }
             try {
@@ -472,7 +508,7 @@ namespace AmGit
                     return
                 }
                 if (positional.getSize() == 0) {
-                    "usage: am-git clone <url> [target-dir] [--depth <n>]".println()
+                    Program.fail("usage: am-git clone <url> [target-dir] [--depth <n>]")
                     return
                 }
                 var url = positional.get(0)
@@ -493,6 +529,7 @@ namespace AmGit
                 }
                 CloneClient.clone(url, target, depth)
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 ("clone failed: " + ex.message).println()
             }
         }
@@ -510,14 +547,14 @@ namespace AmGit
                 fileArgIdx = 2UI
             }
             if (args.length() <= fileArgIdx) {
-                "usage: am-git hash-object [-w] <file>".println()
+                Program.fail("usage: am-git hash-object [-w] <file>")
                 return
             }
             try {
                 var path = args[fileArgIdx]
                 var file = new File(path)
                 if (!file.exists()) {
-                    ("hash-object: " + path + " does not exist").println()
+                    Program.fail("hash-object: " + path + " does not exist")
                     return
                 }
                 var stream = new FileStream(file, FileAccess.readOnly)
@@ -529,6 +566,7 @@ namespace AmGit
                     PackObject.computeSha("blob", content).println()
                 }
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 ("hash-object failed: " + ex.message).println()
             }
         }
@@ -569,6 +607,7 @@ namespace AmGit
                     ("on branch " + info.branch + " at " + info.commitSha).println()
                 }
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 ("head: " + ex.message).println()
             }
         }
@@ -584,6 +623,7 @@ namespace AmGit
                 var builder = new TreeBuilder(Repository.resolveWorkTree("."), writer)
                 builder.build().println()
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 ("write-tree: " + ex.message).println()
             }
         }
@@ -597,7 +637,7 @@ namespace AmGit
         private static fun runCommitTree(args: String[]) {
             try {
                 if (args.length() < 2UI) {
-                    "usage: am-git commit-tree <tree-sha> [-p <parent-sha>] -m <message>".println()
+                    Program.fail("usage: am-git commit-tree <tree-sha> [-p <parent-sha>] -m <message>")
                     return
                 }
                 var treeSha = args[1UI]
@@ -613,19 +653,19 @@ namespace AmGit
                         message = args[i + 1UI]
                         i = i + 2UI
                     } else {
-                        ("commit-tree: unrecognised arg '" + a + "'").println()
+                        Program.fail("commit-tree: unrecognised arg '" + a + "'")
                         return
                     }
                 }
                 if (message == null) {
-                    "commit-tree: -m <message> is required".println()
+                    Program.fail("commit-tree: -m <message> is required")
                     return
                 }
 
                 var author = Identity.loadAuthor()
                 var committer = Identity.loadCommitter()
                 if (author == null || committer == null) {
-                    "commit-tree: identity not configured (set AM_GIT_USER_NAME and AM_GIT_USER_EMAIL)".println()
+                    Program.fail("commit-tree: identity not configured (set AM_GIT_USER_NAME and AM_GIT_USER_EMAIL)")
                     return
                 }
                 var authorTime = Identity.loadAuthorDate()
@@ -644,6 +684,7 @@ namespace AmGit
                                     committer, committerTime,
                                     message).println()
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 ("commit-tree: " + ex.message).println()
             }
         }
@@ -683,12 +724,12 @@ namespace AmGit
                         message = args[i + 1UI]
                         i = i + 2UI
                     } else {
-                        ("commit: unrecognised arg '" + a + "'").println()
+                        Program.fail("commit: unrecognised arg '" + a + "'")
                         return
                     }
                 }
                 if (message == null) {
-                    "usage: am-git commit -m <message>".println()
+                    Program.fail("usage: am-git commit -m <message>")
                     return
                 }
 
@@ -698,18 +739,18 @@ namespace AmGit
                 // state. The user should `am-git rebase --continue`
                 // or `--abort`.
                 if (RebaseState.isInProgress(Program.gitDir())) {
-                    "commit: rebase in progress - use `am-git rebase --continue` or `--abort`".println()
+                    Program.fail("commit: rebase in progress - use `am-git rebase --continue` or `--abort`")
                     return
                 }
                 // Same shape for cherry-pick: a plain commit would
                 // bypass the author + message preservation that
                 // --continue does for us.
                 if (Program.cherryPickInProgress()) {
-                    "commit: cherry-pick in progress - use `am-git cherry-pick --continue` or `--abort`".println()
+                    Program.fail("commit: cherry-pick in progress - use `am-git cherry-pick --continue` or `--abort`")
                     return
                 }
                 if (Program.revertInProgress()) {
-                    "commit: revert in progress - use `am-git revert --continue` or `--abort`".println()
+                    Program.fail("commit: revert in progress - use `am-git revert --continue` or `--abort`")
                     return
                 }
 
@@ -718,7 +759,7 @@ namespace AmGit
                 var author = Identity.loadAuthor()
                 var committer = Identity.loadCommitter()
                 if (author == null || committer == null) {
-                    "commit: identity not configured (set AM_GIT_USER_NAME and AM_GIT_USER_EMAIL)".println()
+                    Program.fail("commit: identity not configured (set AM_GIT_USER_NAME and AM_GIT_USER_EMAIL)")
                     return
                 }
                 var authorTime = Identity.loadAuthorDate()
@@ -743,7 +784,7 @@ namespace AmGit
                     var idx = GitIndex.read(Program.gitDir())
                     idxForUnmergedCheck = idx
                     if (idx.entries.getSize() == 0) {
-                        "commit: nothing to commit (index is empty)".println()
+                        Program.fail("commit: nothing to commit (index is empty)")
                         return
                     }
                     // Refuse to commit while the index records an
@@ -842,6 +883,7 @@ namespace AmGit
                 }
                 ("[" + branchLabel + rootMarker + " " + shortSha + "] " + firstLine).println()
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 "commit: failed".println()
                 ex.printWithStackTrace()
             }
@@ -854,7 +896,7 @@ namespace AmGit
         private static fun runCatFile(args: String[]) {
             try {
                 if (args.length() < 3UI) {
-                    "usage: am-git cat-file (-p|-t) <sha>".println()
+                    Program.fail("usage: am-git cat-file (-p|-t) <sha>")
                     return
                 }
                 var flag = args[1UI]
@@ -877,6 +919,7 @@ namespace AmGit
                     ("cat-file: unknown flag '" + flag + "'").println()
                 }
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 ("cat-file: " + ex.message).println()
             }
         }
@@ -894,7 +937,7 @@ namespace AmGit
         private static fun runRevListObjects(args: String[]) {
             try {
                 if (args.length() < 2UI) {
-                    "usage: am-git rev-list-objects <new-sha> [<have-sha>]".println()
+                    Program.fail("usage: am-git rev-list-objects <new-sha> [<have-sha>]")
                     return
                 }
                 var newSha = args[1UI]
@@ -911,6 +954,7 @@ namespace AmGit
                     i = i + 1
                 }
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 ("rev-list-objects: " + ex.message).println()
             }
         }
@@ -923,7 +967,7 @@ namespace AmGit
         private static fun runPackObjects(args: String[]) {
             try {
                 if (args.length() < 3UI) {
-                    "usage: am-git pack-objects <output-pack> <new-sha> [<have-sha>]".println()
+                    Program.fail("usage: am-git pack-objects <output-pack> <new-sha> [<have-sha>]")
                     return
                 }
                 var outPath = args[1UI]
@@ -952,6 +996,7 @@ namespace AmGit
                 Repository.writeBytes(outPath, pack)
                 ("Wrote " + pack.length().toString() + " bytes to " + outPath).println()
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 ("pack-objects: " + ex.message).println()
             }
         }
@@ -968,7 +1013,7 @@ namespace AmGit
         private static fun runBuildPushBody(args: String[]) {
             try {
                 if (args.length() < 5UI) {
-                    "usage: am-git build-push-body <output> <old-sha> <new-sha> <refname>".println()
+                    Program.fail("usage: am-git build-push-body <output> <old-sha> <new-sha> <refname>")
                     return
                 }
                 var outPath = args[1UI]
@@ -997,6 +1042,7 @@ namespace AmGit
                 Repository.writeBytes(outPath, body)
                 ("Wrote " + body.length().toString() + " bytes to " + outPath).println()
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 ("build-push-body: " + ex.message).println()
             }
         }
@@ -1015,11 +1061,12 @@ namespace AmGit
                     value = BasicAuth.fromEnv()
                 }
                 if (value == null) {
-                    "auth-header: AM_GIT_USERNAME and AM_GIT_PASSWORD must both be set".println()
+                    Program.fail("auth-header: AM_GIT_USERNAME and AM_GIT_PASSWORD must both be set")
                     return
                 }
                 value.println()
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 ("auth-header: " + ex.message).println()
             }
         }
@@ -1050,7 +1097,7 @@ namespace AmGit
                     // markers + MERGE_HEAD, exactly like a local merge).
                     var head = HeadReader.read(Program.gitDir())
                     if (head.detached || head.commitSha == null) {
-                        "pull: cannot merge into a detached or unborn HEAD".println()
+                        Program.fail("pull: cannot merge into a detached or unborn HEAD")
                         return
                     }
                     var mergeBranch = branch
@@ -1069,12 +1116,13 @@ namespace AmGit
                     var store = new ObjectStore(Program.gitDir())
                     var baseSha = MergeBase.find(head.commitSha, theirsSha, store)
                     if (baseSha == null) {
-                        "pull: refusing to merge unrelated histories".println()
+                        Program.fail("pull: refusing to merge unrelated histories")
                         return
                     }
                     Program.threeWayMerge(head, head.commitSha, theirsSha, baseSha, theirsName, store)
                 }
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 ("pull: " + ex.message).println()
             }
         }
@@ -1088,17 +1136,17 @@ namespace AmGit
         private static fun runMergeBase(args: String[]) {
             try {
                 if (args.length() != 3UI) {
-                    "usage: am-git merge-base <commit-a> <commit-b>".println()
+                    Program.fail("usage: am-git merge-base <commit-a> <commit-b>")
                     return
                 }
                 var aSha = Program.resolveCommitish(args[1UI])
                 var bSha = Program.resolveCommitish(args[2UI])
                 if (aSha == null) {
-                    ("merge-base: cannot resolve '" + args[1UI] + "'").println()
+                    Program.fail("merge-base: cannot resolve '" + args[1UI] + "'")
                     return
                 }
                 if (bSha == null) {
-                    ("merge-base: cannot resolve '" + args[2UI] + "'").println()
+                    Program.fail("merge-base: cannot resolve '" + args[2UI] + "'")
                     return
                 }
                 var store = new ObjectStore(Program.gitDir())
@@ -1107,6 +1155,7 @@ namespace AmGit
                     baseSha.println()
                 }
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 ("merge-base: " + ex.message).println()
             }
         }
@@ -1124,23 +1173,23 @@ namespace AmGit
         private static fun runMergePlan(args: String[]) {
             try {
                 if (args.length() != 3UI) {
-                    "usage: am-git merge-plan <ours-commit> <theirs-commit>".println()
+                    Program.fail("usage: am-git merge-plan <ours-commit> <theirs-commit>")
                     return
                 }
                 var oursSha = Program.resolveCommitish(args[1UI])
                 var theirsSha = Program.resolveCommitish(args[2UI])
                 if (oursSha == null) {
-                    ("merge-plan: cannot resolve '" + args[1UI] + "'").println()
+                    Program.fail("merge-plan: cannot resolve '" + args[1UI] + "'")
                     return
                 }
                 if (theirsSha == null) {
-                    ("merge-plan: cannot resolve '" + args[2UI] + "'").println()
+                    Program.fail("merge-plan: cannot resolve '" + args[2UI] + "'")
                     return
                 }
                 var store = new ObjectStore(Program.gitDir())
                 var baseSha = MergeBase.find(oursSha, theirsSha, store)
                 if (baseSha == null) {
-                    "merge-plan: no common ancestor (unrelated histories)".println()
+                    Program.fail("merge-plan: no common ancestor (unrelated histories)")
                     return
                 }
                 var oursTree = Program.commitTreeSha(oursSha, store)
@@ -1172,6 +1221,7 @@ namespace AmGit
                     "# no conflicts".println()
                 }
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 ("merge-plan: " + ex.message).println()
             }
         }
@@ -1223,23 +1273,23 @@ namespace AmGit
         private static fun runMerge(args: String[]) {
             try {
                 if (args.length() != 2UI) {
-                    "usage: am-git merge <branch>".println()
+                    Program.fail("usage: am-git merge <branch>")
                     return
                 }
                 var head = HeadReader.read(Program.gitDir())
                 if (head.detached) {
-                    "merge: cannot merge from detached HEAD".println()
+                    Program.fail("merge: cannot merge from detached HEAD")
                     return
                 }
                 if (head.commitSha == null) {
-                    "merge: current branch has no commits yet - nothing to merge into".println()
+                    Program.fail("merge: current branch has no commits yet - nothing to merge into")
                     return
                 }
 
                 var theirsName = args[1UI]
                 var theirsSha = Program.resolveCommitish(theirsName)
                 if (theirsSha == null) {
-                    ("merge: cannot resolve '" + theirsName + "'").println()
+                    Program.fail("merge: cannot resolve '" + theirsName + "'")
                     return
                 }
                 var oursSha = head.commitSha
@@ -1247,7 +1297,7 @@ namespace AmGit
                 var store = new ObjectStore(Program.gitDir())
                 var baseSha = MergeBase.find(oursSha, theirsSha, store)
                 if (baseSha == null) {
-                    "merge: refusing to merge unrelated histories".println()
+                    Program.fail("merge: refusing to merge unrelated histories")
                     return
                 }
 
@@ -1266,6 +1316,7 @@ namespace AmGit
                 // Case 3: real 3-way merge.
                 Program.threeWayMerge(head, oursSha, theirsSha, baseSha, theirsName, store)
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 "merge: failed".println()
                 ex.printWithStackTrace()
             }
@@ -1342,7 +1393,7 @@ namespace AmGit
             var author = Identity.loadAuthor()
             var committer = Identity.loadCommitter()
             if (author == null || committer == null) {
-                "merge: identity not configured (set AM_GIT_USER_NAME and AM_GIT_USER_EMAIL)".println()
+                Program.fail("merge: identity not configured (set AM_GIT_USER_NAME and AM_GIT_USER_EMAIL)")
                 return
             }
             var authorTime = Identity.loadAuthorDate()
@@ -1441,7 +1492,7 @@ namespace AmGit
         private static fun runRebase(args: String[]) {
             try {
                 if (args.length() < 2UI) {
-                    "usage: am-git rebase <upstream> | --continue | --abort".println()
+                    Program.fail("usage: am-git rebase <upstream> | --continue | --abort")
                     return
                 }
                 var first = args[1UI]
@@ -1456,15 +1507,16 @@ namespace AmGit
                 // Starting a fresh rebase. Refuse if one's already
                 // in progress - the user should --continue or --abort.
                 if (RebaseState.isInProgress(Program.gitDir())) {
-                    "rebase: a rebase is already in progress. Use `--continue` or `--abort`.".println()
+                    Program.fail("rebase: a rebase is already in progress. Use `--continue` or `--abort`.")
                     return
                 }
                 if (args.length() != 2UI) {
-                    "usage: am-git rebase <upstream> | --continue | --abort".println()
+                    Program.fail("usage: am-git rebase <upstream> | --continue | --abort")
                     return
                 }
                 Program.runRebaseStart(first)
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 "rebase: failed".println()
                 ex.printWithStackTrace()
             }
@@ -1478,23 +1530,23 @@ namespace AmGit
         private static fun runRebaseStart(upstreamName: String) {
             var head = HeadReader.read(Program.gitDir())
             if (head.detached) {
-                "rebase: cannot rebase from detached HEAD".println()
+                Program.fail("rebase: cannot rebase from detached HEAD")
                 return
             }
             if (head.commitSha == null) {
-                "rebase: current branch has no commits yet".println()
+                Program.fail("rebase: current branch has no commits yet")
                 return
             }
             var upstreamSha = Program.resolveCommitish(upstreamName)
             if (upstreamSha == null) {
-                ("rebase: cannot resolve '" + upstreamName + "'").println()
+                Program.fail("rebase: cannot resolve '" + upstreamName + "'")
                 return
             }
 
             var store = new ObjectStore(Program.gitDir())
             var baseSha = MergeBase.find(head.commitSha, upstreamSha, store)
             if (baseSha == null) {
-                "rebase: refusing to rebase on unrelated history".println()
+                Program.fail("rebase: refusing to rebase on unrelated history")
                 return
             }
 
@@ -1577,7 +1629,7 @@ namespace AmGit
                 }
                 var obj = store.read(nextSha)
                 if (obj.typeCode != 1) {
-                    ("rebase: " + nextSha + " is not a commit").println()
+                    Program.fail("rebase: " + nextSha + " is not a commit")
                     return
                 }
                 var commit = Commit.parse(nextSha, obj.content)
@@ -1616,12 +1668,12 @@ namespace AmGit
         // the todo.
         private static fun runRebaseContinue() {
             if (!RebaseState.isInProgress(Program.gitDir())) {
-                "rebase: no rebase in progress".println()
+                Program.fail("rebase: no rebase in progress")
                 return
             }
             var state = RebaseState.load(Program.gitDir())
             if (state.stoppedSha == null) {
-                "rebase: state file has no stopped-sha - corrupted rebase, try --abort".println()
+                Program.fail("rebase: state file has no stopped-sha - corrupted rebase, try --abort")
                 return
             }
 
@@ -1646,19 +1698,19 @@ namespace AmGit
             // made aren't silently clobbered.
             var head = HeadReader.read(Program.gitDir())
             if (head.commitSha == null) {
-                "rebase: HEAD has no commit - corrupted state, try --abort".println()
+                Program.fail("rebase: HEAD has no commit - corrupted state, try --abort")
                 return
             }
 
             var store = new ObjectStore(Program.gitDir())
             // Re-fetch the stopped commit's metadata.
             if (!store.has(state.stoppedSha)) {
-                ("rebase: stopped commit " + state.stoppedSha + " not in object store").println()
+                Program.fail("rebase: stopped commit " + state.stoppedSha + " not in object store")
                 return
             }
             var obj = store.read(state.stoppedSha)
             if (obj.typeCode != 1) {
-                ("rebase: stopped " + state.stoppedSha + " is not a commit").println()
+                Program.fail("rebase: stopped " + state.stoppedSha + " is not a commit")
                 return
             }
             var stoppedCommit = Commit.parse(state.stoppedSha, obj.content)
@@ -1667,7 +1719,7 @@ namespace AmGit
             // with the stopped commit's author + message.
             var committer = Identity.loadCommitter()
             if (committer == null) {
-                "rebase: identity not configured (set AM_GIT_USER_NAME and AM_GIT_USER_EMAIL)".println()
+                Program.fail("rebase: identity not configured (set AM_GIT_USER_NAME and AM_GIT_USER_EMAIL)")
                 return
             }
             var committerTime = Identity.loadCommitterDate()
@@ -1698,12 +1750,12 @@ namespace AmGit
         // it, clear the state dir.
         private static fun runRebaseAbort() {
             if (!RebaseState.isInProgress(Program.gitDir())) {
-                "rebase: no rebase in progress".println()
+                Program.fail("rebase: no rebase in progress")
                 return
             }
             var state = RebaseState.load(Program.gitDir())
             if (state.origHead == null) {
-                "rebase: state file missing orig-head - can't abort cleanly. Inspect .git/rebase-merge/.".println()
+                Program.fail("rebase: state file missing orig-head - can't abort cleanly. Inspect .git/rebase-merge/.")
                 return
             }
             var branch = Program.stripRefsHeads(state.headName)
@@ -1754,7 +1806,7 @@ namespace AmGit
         private static fun runCherryPick(args: String[]) {
             try {
                 if (args.length() < 2UI) {
-                    "usage: am-git cherry-pick <commit> | --continue | --abort".println()
+                    Program.fail("usage: am-git cherry-pick <commit> | --continue | --abort")
                     return
                 }
                 var first = args[1UI]
@@ -1767,19 +1819,20 @@ namespace AmGit
                     return
                 }
                 if (Program.cherryPickInProgress()) {
-                    "cherry-pick: a cherry-pick is already in progress. Use `--continue` or `--abort`.".println()
+                    Program.fail("cherry-pick: a cherry-pick is already in progress. Use `--continue` or `--abort`.")
                     return
                 }
                 if (Program.revertInProgress()) {
-                    "cherry-pick: revert in progress - finish or abort that first".println()
+                    Program.fail("cherry-pick: revert in progress - finish or abort that first")
                     return
                 }
                 if (RebaseState.isInProgress(Program.gitDir())) {
-                    "cherry-pick: rebase in progress - finish or abort that first".println()
+                    Program.fail("cherry-pick: rebase in progress - finish or abort that first")
                     return
                 }
                 Program.runCherryPickStart(first)
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 "cherry-pick: failed".println()
                 ex.printWithStackTrace()
             }
@@ -1793,26 +1846,26 @@ namespace AmGit
         private static fun runCherryPickStart(commitish: String) {
             var head = HeadReader.read(Program.gitDir())
             if (head.detached) {
-                "cherry-pick: cannot cherry-pick onto detached HEAD".println()
+                Program.fail("cherry-pick: cannot cherry-pick onto detached HEAD")
                 return
             }
             if (head.commitSha == null) {
-                "cherry-pick: current branch has no commits yet - cannot pick onto an unborn branch".println()
+                Program.fail("cherry-pick: current branch has no commits yet - cannot pick onto an unborn branch")
                 return
             }
             var pickedSha = Program.resolveCommitish(commitish)
             if (pickedSha == null) {
-                ("cherry-pick: cannot resolve '" + commitish + "'").println()
+                Program.fail("cherry-pick: cannot resolve '" + commitish + "'")
                 return
             }
             var store = new ObjectStore(Program.gitDir())
             if (!store.has(pickedSha)) {
-                ("cherry-pick: " + pickedSha + " not in object store").println()
+                Program.fail("cherry-pick: " + pickedSha + " not in object store")
                 return
             }
             var obj = store.read(pickedSha)
             if (obj.typeCode != 1) {
-                ("cherry-pick: " + pickedSha + " is not a commit").println()
+                Program.fail("cherry-pick: " + pickedSha + " is not a commit")
                 return
             }
             var commit = Commit.parse(pickedSha, obj.content)
@@ -1849,12 +1902,12 @@ namespace AmGit
         // picked SHA's original author + message.
         private static fun runCherryPickContinue() {
             if (!Program.cherryPickInProgress()) {
-                "cherry-pick: no cherry-pick in progress".println()
+                Program.fail("cherry-pick: no cherry-pick in progress")
                 return
             }
             var pickedSha = Program.trim(String.readFromFile(Program.gitDir() + "/CHERRY_PICK_HEAD"))
             if (pickedSha == null || pickedSha.length() != 40) {
-                "cherry-pick: .git/CHERRY_PICK_HEAD is corrupted; use --abort".println()
+                Program.fail("cherry-pick: .git/CHERRY_PICK_HEAD is corrupted; use --abort")
                 return
             }
 
@@ -1874,13 +1927,13 @@ namespace AmGit
 
             var head = HeadReader.read(Program.gitDir())
             if (head.commitSha == null) {
-                "cherry-pick: HEAD has no commit - corrupted state, use --abort".println()
+                Program.fail("cherry-pick: HEAD has no commit - corrupted state, use --abort")
                 return
             }
 
             var store = new ObjectStore(Program.gitDir())
             if (!store.has(pickedSha)) {
-                ("cherry-pick: picked commit " + pickedSha + " not in object store").println()
+                Program.fail("cherry-pick: picked commit " + pickedSha + " not in object store")
                 return
             }
             var obj = store.read(pickedSha)
@@ -1888,7 +1941,7 @@ namespace AmGit
 
             var committer = Identity.loadCommitter()
             if (committer == null) {
-                "cherry-pick: identity not configured (set AM_GIT_USER_NAME and AM_GIT_USER_EMAIL)".println()
+                Program.fail("cherry-pick: identity not configured (set AM_GIT_USER_NAME and AM_GIT_USER_EMAIL)")
                 return
             }
             var committerTime = Identity.loadCommitterDate()
@@ -1917,12 +1970,12 @@ namespace AmGit
         // stages.
         private static fun runCherryPickAbort() {
             if (!Program.cherryPickInProgress()) {
-                "cherry-pick: no cherry-pick in progress".println()
+                Program.fail("cherry-pick: no cherry-pick in progress")
                 return
             }
             var head = HeadReader.read(Program.gitDir())
             if (head.commitSha == null) {
-                "cherry-pick: HEAD has no commit to restore to".println()
+                Program.fail("cherry-pick: HEAD has no commit to restore to")
                 return
             }
             CheckoutClient.applyCommitToWorkTree(Program.gitDir(), ".", head.commitSha, false)
@@ -1965,7 +2018,7 @@ namespace AmGit
         private static fun runRevert(args: String[]) {
             try {
                 if (args.length() < 2UI) {
-                    "usage: am-git revert <commit> | --continue | --abort".println()
+                    Program.fail("usage: am-git revert <commit> | --continue | --abort")
                     return
                 }
                 var first = args[1UI]
@@ -1978,19 +2031,20 @@ namespace AmGit
                     return
                 }
                 if (Program.revertInProgress()) {
-                    "revert: a revert is already in progress. Use `--continue` or `--abort`.".println()
+                    Program.fail("revert: a revert is already in progress. Use `--continue` or `--abort`.")
                     return
                 }
                 if (Program.cherryPickInProgress()) {
-                    "revert: cherry-pick in progress - finish or abort that first".println()
+                    Program.fail("revert: cherry-pick in progress - finish or abort that first")
                     return
                 }
                 if (RebaseState.isInProgress(Program.gitDir())) {
-                    "revert: rebase in progress - finish or abort that first".println()
+                    Program.fail("revert: rebase in progress - finish or abort that first")
                     return
                 }
                 Program.runRevertStart(first)
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 "revert: failed".println()
                 ex.printWithStackTrace()
             }
@@ -2002,26 +2056,26 @@ namespace AmGit
         private static fun runRevertStart(commitish: String) {
             var head = HeadReader.read(Program.gitDir())
             if (head.detached) {
-                "revert: cannot revert onto detached HEAD".println()
+                Program.fail("revert: cannot revert onto detached HEAD")
                 return
             }
             if (head.commitSha == null) {
-                "revert: current branch has no commits - nothing to revert into".println()
+                Program.fail("revert: current branch has no commits - nothing to revert into")
                 return
             }
             var pickedSha = Program.resolveCommitish(commitish)
             if (pickedSha == null) {
-                ("revert: cannot resolve '" + commitish + "'").println()
+                Program.fail("revert: cannot resolve '" + commitish + "'")
                 return
             }
             var store = new ObjectStore(Program.gitDir())
             if (!store.has(pickedSha)) {
-                ("revert: " + pickedSha + " not in object store").println()
+                Program.fail("revert: " + pickedSha + " not in object store")
                 return
             }
             var obj = store.read(pickedSha)
             if (obj.typeCode != 1) {
-                ("revert: " + pickedSha + " is not a commit").println()
+                Program.fail("revert: " + pickedSha + " is not a commit")
                 return
             }
             var commit = Commit.parse(pickedSha, obj.content)
@@ -2110,12 +2164,12 @@ namespace AmGit
         // author + message rules.
         private static fun runRevertContinue() {
             if (!Program.revertInProgress()) {
-                "revert: no revert in progress".println()
+                Program.fail("revert: no revert in progress")
                 return
             }
             var pickedSha = Program.trim(String.readFromFile(Program.gitDir() + "/REVERT_HEAD"))
             if (pickedSha == null || pickedSha.length() != 40) {
-                "revert: .git/REVERT_HEAD is corrupted; use --abort".println()
+                Program.fail("revert: .git/REVERT_HEAD is corrupted; use --abort")
                 return
             }
 
@@ -2135,12 +2189,12 @@ namespace AmGit
 
             var head = HeadReader.read(Program.gitDir())
             if (head.commitSha == null) {
-                "revert: HEAD has no commit - corrupted state, use --abort".println()
+                Program.fail("revert: HEAD has no commit - corrupted state, use --abort")
                 return
             }
             var store = new ObjectStore(Program.gitDir())
             if (!store.has(pickedSha)) {
-                ("revert: picked commit " + pickedSha + " not in object store").println()
+                Program.fail("revert: picked commit " + pickedSha + " not in object store")
                 return
             }
             var obj = store.read(pickedSha)
@@ -2149,7 +2203,7 @@ namespace AmGit
             var author = Identity.loadAuthor()
             var committer = Identity.loadCommitter()
             if (author == null || committer == null) {
-                "revert: identity not configured (set AM_GIT_USER_NAME and AM_GIT_USER_EMAIL)".println()
+                Program.fail("revert: identity not configured (set AM_GIT_USER_NAME and AM_GIT_USER_EMAIL)")
                 return
             }
             var authorTime = Identity.loadAuthorDate()
@@ -2177,12 +2231,12 @@ namespace AmGit
         // Same shape as cherry-pick --abort.
         private static fun runRevertAbort() {
             if (!Program.revertInProgress()) {
-                "revert: no revert in progress".println()
+                Program.fail("revert: no revert in progress")
                 return
             }
             var head = HeadReader.read(Program.gitDir())
             if (head.commitSha == null) {
-                "revert: HEAD has no commit to restore to".println()
+                Program.fail("revert: HEAD has no commit to restore to")
                 return
             }
             CheckoutClient.applyCommitToWorkTree(Program.gitDir(), ".", head.commitSha, false)
@@ -2384,11 +2438,11 @@ namespace AmGit
                     } else if (a == "--hard") {
                         mode = "hard"
                     } else if (a.startsWith("--")) {
-                        ("reset: unrecognised flag '" + a + "'").println()
+                        Program.fail("reset: unrecognised flag '" + a + "'")
                         return
                     } else {
                         if (target != null) {
-                            "usage: am-git reset [--soft|--mixed|--hard] [<commit>]".println()
+                            Program.fail("usage: am-git reset [--soft|--mixed|--hard] [<commit>]")
                             return
                         }
                         target = a
@@ -2398,7 +2452,7 @@ namespace AmGit
 
                 var head = HeadReader.read(Program.gitDir())
                 if (head.commitSha == null) {
-                    "reset: current branch has no commits - nothing to reset".println()
+                    Program.fail("reset: current branch has no commits - nothing to reset")
                     return
                 }
                 if (target == null) {
@@ -2406,17 +2460,17 @@ namespace AmGit
                 }
                 var targetSha = Program.resolveCommitish(target)
                 if (targetSha == null) {
-                    ("reset: cannot resolve '" + target + "'").println()
+                    Program.fail("reset: cannot resolve '" + target + "'")
                     return
                 }
                 var store = new ObjectStore(Program.gitDir())
                 if (!store.has(targetSha)) {
-                    ("reset: " + targetSha + " is not in the object store").println()
+                    Program.fail("reset: " + targetSha + " is not in the object store")
                     return
                 }
                 var obj = store.read(targetSha)
                 if (obj.typeCode != 1) {
-                    ("reset: " + target + " is not a commit").println()
+                    Program.fail("reset: " + target + " is not a commit")
                     return
                 }
 
@@ -2457,6 +2511,7 @@ namespace AmGit
 
                 Program.printResetSummary(head, targetSha, mode)
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 "reset: failed".println()
                 ex.printWithStackTrace()
             }
@@ -2509,7 +2564,7 @@ namespace AmGit
                     } else if (a == "--staged" || a == "--cached") {
                         staged = true
                     } else if (a.startsWith("--")) {
-                        ("diff: unrecognised flag '" + a + "'").println()
+                        Program.fail("diff: unrecognised flag '" + a + "'")
                         return
                     } else {
                         positional.add(a)
@@ -2517,7 +2572,7 @@ namespace AmGit
                     i = i + 1UI
                 }
                 if (positional.getSize() > 2) {
-                    "usage: am-git diff [--staged|--cached] [--name-only|--name-status] [<commit> [<commit>]]".println()
+                    Program.fail("usage: am-git diff [--staged|--cached] [--name-only|--name-status] [<commit> [<commit>]]")
                     return
                 }
 
@@ -2539,11 +2594,11 @@ namespace AmGit
                     var aSha = Program.resolveCommitish(positional.get(0))
                     var bSha = Program.resolveCommitish(positional.get(1))
                     if (aSha == null) {
-                        ("diff: cannot resolve '" + positional.get(0) + "'").println()
+                        Program.fail("diff: cannot resolve '" + positional.get(0) + "'")
                         return
                     }
                     if (bSha == null) {
-                        ("diff: cannot resolve '" + positional.get(1) + "'").println()
+                        Program.fail("diff: cannot resolve '" + positional.get(1) + "'")
                         return
                     }
                     left = DiffCommand.snapshotCommit(aSha, store)
@@ -2552,7 +2607,7 @@ namespace AmGit
                     // worktree vs <commit>: left = <commit>, right = worktree
                     var cSha = Program.resolveCommitish(positional.get(0))
                     if (cSha == null) {
-                        ("diff: cannot resolve '" + positional.get(0) + "'").println()
+                        Program.fail("diff: cannot resolve '" + positional.get(0) + "'")
                         return
                     }
                     left = DiffCommand.snapshotCommit(cSha, store)
@@ -2579,6 +2634,7 @@ namespace AmGit
                 var text = DiffCommand.render(entries, nameOnly)
                 Program.printNoNewline(text)
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 "diff: failed".println()
                 ex.printWithStackTrace()
             }
@@ -2614,7 +2670,7 @@ namespace AmGit
                     return
                 }
                 if (args.length() > 2UI) {
-                    "usage: am-git show [<commit>[:<path>]]".println()
+                    Program.fail("usage: am-git show [<commit>[:<path>]]")
                     return
                 }
                 var commitish = "HEAD"
@@ -2633,17 +2689,17 @@ namespace AmGit
                 }
                 var sha = Program.resolveCommitish(commitish)
                 if (sha == null) {
-                    ("show: cannot resolve '" + commitish + "'").println()
+                    Program.fail("show: cannot resolve '" + commitish + "'")
                     return
                 }
                 var store = new ObjectStore(Program.gitDir())
                 if (!store.has(sha)) {
-                    ("show: " + sha + " not in object store").println()
+                    Program.fail("show: " + sha + " not in object store")
                     return
                 }
                 var obj = store.read(sha)
                 if (obj.typeCode != 1) {
-                    ("show: " + sha + " is not a commit").println()
+                    Program.fail("show: " + sha + " is not a commit")
                     return
                 }
                 var commit = Commit.parse(sha, obj.content)
@@ -2707,6 +2763,7 @@ namespace AmGit
                 var text = DiffCommand.render(entries, false)
                 Program.printNoNewline(text)
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 ("show: " + ex.message).println()
             }
         }
@@ -2718,12 +2775,12 @@ namespace AmGit
         private static fun showFileAtCommit(commitish: String, path: String) {
             var sha = Program.resolveCommitish(commitish)
             if (sha == null) {
-                ("show: cannot resolve '" + commitish + "'").println()
+                Program.fail("show: cannot resolve '" + commitish + "'")
                 return
             }
             var store = new ObjectStore(Program.gitDir())
             if (!store.has(sha)) {
-                ("show: " + sha + " not in object store").println()
+                Program.fail("show: " + sha + " not in object store")
                 return
             }
             var snapshot = DiffCommand.snapshotCommit(sha, store)
@@ -2787,6 +2844,7 @@ namespace AmGit
                     "(index rewritten)".println()
                 }
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 ("ls-stages: " + ex.message).println()
             }
         }
@@ -2889,7 +2947,7 @@ namespace AmGit
         private static fun runAdd(args: String[]) {
             try {
                 if (args.length() < 2UI) {
-                    "usage: am-git add <path>...".println()
+                    Program.fail("usage: am-git add <path>...")
                     return
                 }
                 var paths = List<String>.newList<String>()
@@ -2901,6 +2959,7 @@ namespace AmGit
                 var n = AddCommand.run(Program.gitDir(), ".", paths)
                 ("Staged " + n.toString() + " file(s)").println()
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 "add: failed".println()
                 ex.printWithStackTrace()
             }
@@ -2914,7 +2973,7 @@ namespace AmGit
         private static fun runUnstage(args: String[]) {
             try {
                 if (args.length() < 2UI) {
-                    "usage: am-git unstage <path>...".println()
+                    Program.fail("usage: am-git unstage <path>...")
                     return
                 }
                 var idx = GitIndex.read(Program.gitDir())
@@ -2947,6 +3006,7 @@ namespace AmGit
                 idx.write(Program.gitDir())
                 ("Unstaged " + count.toString() + " path(s)").println()
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 "unstage: failed".println()
                 ex.printWithStackTrace()
             }
@@ -2958,7 +3018,7 @@ namespace AmGit
         private static fun runRm(args: String[]) {
             try {
                 if (args.length() < 2UI) {
-                    "usage: am-git rm [--cached] <path>...".println()
+                    Program.fail("usage: am-git rm [--cached] <path>...")
                     return
                 }
                 var cached = false
@@ -2968,7 +3028,7 @@ namespace AmGit
                     firstPath = 2
                 }
                 if (args.length().toInt() <= firstPath) {
-                    "usage: am-git rm [--cached] <path>...".println()
+                    Program.fail("usage: am-git rm [--cached] <path>...")
                     return
                 }
                 var idx = GitIndex.read(Program.gitDir())
@@ -2995,6 +3055,7 @@ namespace AmGit
                 idx.write(Program.gitDir())
                 ("Removed " + removed.toString() + " entry/entries from the index").println()
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 ("rm: " + ex.message).println()
             }
         }
@@ -3020,7 +3081,7 @@ namespace AmGit
         private static fun runMv(args: String[]) {
             try {
                 if (args.length() != 3UI) {
-                    "usage: am-git mv <source> <destination>".println()
+                    Program.fail("usage: am-git mv <source> <destination>")
                     return
                 }
                 var src = Program.normaliseRel(args[1UI])
@@ -3031,24 +3092,24 @@ namespace AmGit
                 }
                 dst = Program.normaliseRel(dst)
                 if (src == dst) {
-                    ("mv: source and destination are the same: " + src).println()
+                    Program.fail("mv: source and destination are the same: " + src)
                     return
                 }
 
                 var srcFile = new File(src)
                 if (!srcFile.exists()) {
-                    ("mv: source '" + src + "' does not exist").println()
+                    Program.fail("mv: source '" + src + "' does not exist")
                     return
                 }
                 if (srcFile.isDirectory()) {
-                    "mv: directory renames not supported yet (v1: single files only)".println()
+                    Program.fail("mv: directory renames not supported yet (v1: single files only)")
                     return
                 }
 
                 var idx = GitIndex.read(Program.gitDir())
                 var srcEntry = idx.findByPath(src)
                 if (srcEntry == null) {
-                    ("mv: '" + src + "' is not tracked").println()
+                    Program.fail("mv: '" + src + "' is not tracked")
                     return
                 }
 
@@ -3056,11 +3117,11 @@ namespace AmGit
                 // requires `-f` for that, we don't support it yet.
                 var dstFile = new File(dst)
                 if (dstFile.exists()) {
-                    ("mv: destination '" + dst + "' already exists").println()
+                    Program.fail("mv: destination '" + dst + "' already exists")
                     return
                 }
                 if (idx.findByPath(dst) != null) {
-                    ("mv: destination '" + dst + "' is already tracked in the index").println()
+                    Program.fail("mv: destination '" + dst + "' is already tracked in the index")
                     return
                 }
 
@@ -3069,7 +3130,7 @@ namespace AmGit
                 // state.
                 Repository.ensureParentDir(dst)
                 if (!srcFile.move(dst)) {
-                    ("mv: failed to move '" + src + "' to '" + dst + "'").println()
+                    Program.fail("mv: failed to move '" + src + "' to '" + dst + "'")
                     return
                 }
 
@@ -3087,6 +3148,7 @@ namespace AmGit
                 idx.write(Program.gitDir())
                 ("Renamed " + src + " -> " + dst).println()
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 ("mv: " + ex.message).println()
             }
         }
@@ -3156,13 +3218,14 @@ namespace AmGit
                             }
                         }
                     } else {
-                        ("status: unknown option '" + a + "'").println()
+                        Program.fail("status: unknown option '" + a + "'")
                         return
                     }
                     i = i + 1
                 }
                 StatusReport.run(Program.gitDir(), ".", porcelain)
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 ("status: " + ex.message).println()
             }
         }
@@ -3195,11 +3258,12 @@ namespace AmGit
                     return
                 }
                 if (args.length() != 2UI || args[1UI] == "--") {
-                    "usage: am-git checkout <branch> | [<commit>] -- <file>...".println()
+                    Program.fail("usage: am-git checkout <branch> | [<commit>] -- <file>...")
                     return
                 }
                 CheckoutClient.checkout(Program.gitDir(), ".", args[1UI])
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 ("checkout: " + ex.message).println()
             }
         }
@@ -3225,6 +3289,7 @@ namespace AmGit
                 }
                 "usage: am-git branch [<name> | -d <name>]".println()
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 ("branch: " + ex.message).println()
             }
         }
@@ -3288,13 +3353,13 @@ namespace AmGit
         private static fun createBranch(name: String) {
             var head = HeadReader.read(Program.gitDir())
             if (head.commitSha == null) {
-                "branch: HEAD has no commit yet - create one first".println()
+                Program.fail("branch: HEAD has no commit yet - create one first")
                 return
             }
             var path = Program.commonDir() + "/refs/heads/" + name
             var existing = new File(path)
             if (existing.exists()) {
-                ("branch: refs/heads/" + name + " already exists").println()
+                Program.fail("branch: refs/heads/" + name + " already exists")
                 return
             }
             Repository.ensureParentDir(path)
@@ -3305,13 +3370,13 @@ namespace AmGit
         private static fun deleteBranch(name: String) {
             var head = HeadReader.read(Program.gitDir())
             if (!head.detached && head.branch == name) {
-                ("branch: refusing to delete current branch '" + name + "'").println()
+                Program.fail("branch: refusing to delete current branch '" + name + "'")
                 return
             }
             var path = Program.commonDir() + "/refs/heads/" + name
             var f = new File(path)
             if (!f.exists()) {
-                ("branch: refs/heads/" + name + " does not exist").println()
+                Program.fail("branch: refs/heads/" + name + " does not exist")
                 return
             }
             File.delete(path)
@@ -3353,6 +3418,7 @@ namespace AmGit
                 }
                 "usage: am-git tag [<name> [<commit>]] | tag -d <name>".println()
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 ("tag: " + ex.message).println()
             }
         }
@@ -3431,26 +3497,26 @@ namespace AmGit
             if (commitish == null) {
                 var head = HeadReader.read(Program.gitDir())
                 if (head.commitSha == null) {
-                    "tag: HEAD has no commit yet - create one first".println()
+                    Program.fail("tag: HEAD has no commit yet - create one first")
                     return
                 }
                 targetSha = head.commitSha
             } else {
                 targetSha = Program.resolveCommitish(commitish)
                 if (targetSha == null) {
-                    ("tag: cannot resolve '" + commitish + "'").println()
+                    Program.fail("tag: cannot resolve '" + commitish + "'")
                     return
                 }
                 var store = new ObjectStore(Program.gitDir())
                 if (!store.has(targetSha)) {
-                    ("tag: " + targetSha + " is not in the object store").println()
+                    Program.fail("tag: " + targetSha + " is not in the object store")
                     return
                 }
             }
             var path = Program.commonDir() + "/refs/tags/" + name
             var existing = new File(path)
             if (existing.exists()) {
-                ("tag: refs/tags/" + name + " already exists").println()
+                Program.fail("tag: refs/tags/" + name + " already exists")
                 return
             }
             Repository.ensureParentDir(path)
@@ -3462,7 +3528,7 @@ namespace AmGit
             var path = Program.commonDir() + "/refs/tags/" + name
             var f = new File(path)
             if (!f.exists()) {
-                ("tag: refs/tags/" + name + " does not exist").println()
+                Program.fail("tag: refs/tags/" + name + " does not exist")
                 return
             }
             File.delete(path)
@@ -3491,7 +3557,7 @@ namespace AmGit
                         oneline = true
                         i = i + 1
                     } else if (a.startsWith("-")) {
-                        ("log: unrecognised arg '" + a + "'").println()
+                        Program.fail("log: unrecognised arg '" + a + "'")
                         return
                     } else {
                         // Positional = the commit-ish to start from
@@ -3508,15 +3574,19 @@ namespace AmGit
                 } else {
                     start = Program.resolveCommitish(startRef)
                     if (start == null) {
-                        ("log: cannot resolve '" + startRef + "'").println()
+                        Program.fail("log: cannot resolve '" + startRef + "'")
                         return
                     }
                 }
                 if (start == null) {
-                    "log: no commits yet".println()
+                    Program.fail("log: no commits yet")
                     return
                 }
                 var store = new ObjectStore(Program.gitDir())
+                // A shallow clone lists its boundary commits in .git/shallow:
+                // their parents were never fetched, so history ends there
+                // (as with git) instead of at a "missing object" (#1166).
+                var shallow = Program.readShallow()
                 var current = start
                 var shown = 0
                 loop {
@@ -3527,12 +3597,12 @@ namespace AmGit
                         break
                     }
                     if (!store.has(current)) {
-                        ("log: missing object " + current).println()
+                        Program.fail("log: missing object " + current)
                         break
                     }
                     var obj = store.read(current)
                     if (obj.typeCode != 1) {
-                        ("log: " + current + " is not a commit").println()
+                        Program.fail("log: " + current + " is not a commit")
                         break
                     }
                     var c = Commit.parse(current, obj.content)
@@ -3570,12 +3640,13 @@ namespace AmGit
                         "".println()
                     }
                     shown = shown + 1
-                    if (c.parents.getSize() == 0) {
+                    if (c.parents.getSize() == 0 || shallow.contains(c.sha)) {
                         break
                     }
                     current = c.parents.get(0)
                 }
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 ("log: " + ex.message).println()
             }
         }
@@ -3609,12 +3680,13 @@ namespace AmGit
                 if (remoteUrl == null) {
                     remoteUrl = Program.urlFromConfig(remoteName)
                     if (remoteUrl == null) {
-                        ("fetch: no URL passed and remote '" + remoteName + "' not in .git/config").println()
+                        Program.fail("fetch: no URL passed and remote '" + remoteName + "' not in .git/config")
                         return
                     }
                 }
                 FetchClient.fetch(Program.gitDir(), remoteUrl, remoteName)
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 ("fetch: " + ex.message).println()
             }
         }
@@ -3685,14 +3757,14 @@ namespace AmGit
                 if (remoteUrl == null) {
                     remoteUrl = Program.urlFromConfig("origin")
                     if (remoteUrl == null) {
-                        "push: no URL passed and remote 'origin' not in .git/config".println()
+                        Program.fail("push: no URL passed and remote 'origin' not in .git/config")
                         return
                     }
                 }
                 if (branch == null) {
                     var head = HeadReader.read(Program.gitDir())
                     if (head.detached) {
-                        "push: HEAD is detached - pass <branch> explicitly".println()
+                        Program.fail("push: HEAD is detached - pass <branch> explicitly")
                         return
                     }
                     branch = head.branch
@@ -3705,6 +3777,7 @@ namespace AmGit
                     "Push reported failures - see lines above.".println()
                 }
             } catch (ex: Exception) {
+                Program.exitCode = Program.EXIT_FAILED
                 ("push: " + ex.message).println()
             }
         }

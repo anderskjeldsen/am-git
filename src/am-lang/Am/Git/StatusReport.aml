@@ -71,8 +71,9 @@ namespace Am.Git
             if (head.commitSha != null) {
                 var store = new ObjectStore(gitDir)
                 if (!store.has(head.commitSha)) {
-                    ("status: HEAD commit " + head.commitSha + " not in object store").println()
-                    return 0
+                    // Thrown, not printed: the caller reports it and exits
+                    // non-zero (#1166).
+                    throw new Exception("HEAD commit " + head.commitSha + " not in object store")
                 }
                 var commitObj = store.read(head.commitSha)
                 var rootTreeSha = WorkTree.extractRootTreeSha(commitObj.content)
