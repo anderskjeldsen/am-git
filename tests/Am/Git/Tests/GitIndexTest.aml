@@ -373,5 +373,134 @@ namespace Am.Git.Tests {
             var fromStore = GitIndex.fromTree(null, store)
             Assert.assertEquals(0, fromStore.entries.getSize())
         }
+
+        // Real git serializes the TREE extension's subtrees sorted by
+        // name LENGTH first, then byte-wise (cache-tree.c
+        // subtree_name_cmp) and binary-searches that list, so a root
+        // built in tree-object order (".github, abc, examples, lib,
+        // src, tests" — what fromTree* adds children in) must be
+        // written as "abc, lib, src, tests, .github, examples".
+        // Same-length names tie-break byte-wise ("abc" < "lib" <
+        // "src"). Verified against git 2.43's own .git/index.
+        test cacheTreeSubtreesWrittenInGitOrder() {
+            GitIndexTest.cleanupGitDir()
+            try {
+                var leaf = GitIndexTest.leafTree("a.txt")
+                var leafSha = leaf.sha
+                if (leafSha == null) {
+                    throw new Exception("leaf tree has no sha")
+                }
+                var objects = new HashMap<String, PackObject>()
+                objects.set(leafSha, leaf)
+
+                // Root tree entries in tree-object order (TreeBuilder
+                // sorts them): .github, abc, examples, lib, src, tests.
+                var rootEntries = List<TreeEntry>.newList<TreeEntry>()
+                rootEntries.add(new TreeEntry("40000", ".github", leafSha))
+                rootEntries.add(new TreeEntry("40000", "abc", leafSha))
+                rootEntries.add(new TreeEntry("40000", "examples", leafSha))
+                rootEntries.add(new TreeEntry("40000", "lib", leafSha))
+                rootEntries.add(new TreeEntry("40000", "src", leafSha))
+                rootEntries.add(new TreeEntry("40000", "tests", leafSha))
+                TreeBuilder.sortEntries(rootEntries)
+                var rootContent = TreeBuilder.serialize(rootEntries)
+                var rootSha = PackObject.computeSha("tree", rootContent)
+                objects.set(rootSha, new PackObject(2, rootContent))
+
+                var idx = GitIndex.fromTreeMap(rootSha, objects)
+                var built = idx.cacheTree
+                if (built == null) {
+                    throw new Exception("fromTreeMap produced no cache tree")
+                }
+                // Children start in tree-object order...
+                Assert.assertEquals(6, built.children.getSize())
+                Assert.assertEquals(".github", built.children.get(0).name)
+
+                idx.write("./testidx")
+                var read = GitIndex.read("./testidx")
+                var rct = read.cacheTree
+                if (rct == null) {
+                    throw new Exception("no cache tree after round-trip")
+                }
+                // ...but on disk they are in git's subtree order.
+                Assert.assertEquals(6, rct.children.getSize())
+                Assert.assertEquals("abc", rct.children.get(0).name)
+                Assert.assertEquals("lib", rct.children.get(1).name)
+                Assert.assertEquals("src", rct.children.get(2).name)
+                Assert.assertEquals("tests", rct.children.get(3).name)
+                Assert.assertEquals(".github", rct.children.get(4).name)
+                Assert.assertEquals("examples", rct.children.get(5).name)
+                // Entry counts / SHAs are untouched by the reordering.
+                Assert.assertEquals(6, rct.entryCount)
+                Assert.assertEquals(rootSha, rct.sha)
+                Assert.assertEquals(1, rct.children.get(0).entryCount)
+                Assert.assertEquals(leafSha, rct.children.get(0).sha)
+            } catch (ex: Exception) {
+                GitIndexTest.cleanupGitDir()
+                throw ex
+            }
+            GitIndexTest.cleanupGitDir()
+        }
+
+        // Non-ASCII directory names: git's subtree_name_cmp compares
+        // UTF-8 BYTE length first, then memcmp over unsigned bytes — not
+        // character length/characters. "æøå" is 3 chars but 6 bytes, so
+        // git sorts it AFTER the 4-byte "abcd"; a char-based compare
+        // would put it before. Expected order verified against git
+        // 2.43's own .git/index TREE extension (abc, abcd, æøå).
+        test cacheTreeSubtreesNonAsciiByteOrder() {
+            GitIndexTest.cleanupGitDir()
+            try {
+                var idx = new GitIndex()
+                idx.entries.add(GitIndexTest.entry("abc/f.txt", "1111111111111111111111111111111111111111", 33188UI, 0US))
+                var root = new CacheTree("")
+                root.entryCount = 1
+                root.sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                // Children added in CHARACTER order (abc, æøå, abcd) —
+                // the writer must re-sort them into byte order.
+                var c1 = new CacheTree("abc")
+                c1.entryCount = 1
+                c1.sha = "1111111111111111111111111111111111111111"
+                var c2 = new CacheTree("æøå")
+                c2.entryCount = 1
+                c2.sha = "2222222222222222222222222222222222222222"
+                var c3 = new CacheTree("abcd")
+                c3.entryCount = 1
+                c3.sha = "3333333333333333333333333333333333333333"
+                root.children.add(c1)
+                root.children.add(c2)
+                root.children.add(c3)
+                idx.cacheTree = root
+
+                idx.write("./testidx")
+                var read = GitIndex.read("./testidx")
+                var rct = read.cacheTree
+                if (rct == null) {
+                    throw new Exception("no cache tree after round-trip")
+                }
+                // On disk: byte-length order — abc (3), abcd (4),
+                // æøå (6) — NOT char order (abc, æøå, abcd).
+                Assert.assertEquals(3, rct.children.getSize())
+                Assert.assertEquals("abc", rct.children.get(0).name)
+                Assert.assertEquals("abcd", rct.children.get(1).name)
+                Assert.assertEquals("æøå", rct.children.get(2).name)
+            } catch (ex: Exception) {
+                GitIndexTest.cleanupGitDir()
+                throw ex
+            }
+            GitIndexTest.cleanupGitDir()
+        }
+
+        // A one-file tree object for the subtree-order test.
+        private static fun leafTree(fileName: String): PackObject {
+            var entries = List<TreeEntry>.newList<TreeEntry>()
+            entries.add(new TreeEntry("100644", fileName,
+                                      "1111111111111111111111111111111111111111"))
+            TreeBuilder.sortEntries(entries)
+            var content = TreeBuilder.serialize(entries)
+            var obj = new PackObject(2, content)
+            obj.sha = PackObject.computeSha("tree", content)
+            return obj
+        }
     }
 }

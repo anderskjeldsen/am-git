@@ -207,7 +207,7 @@ namespace Am.Git
 
         static fun flushProgress() {
             if (UploadPackTransport.pendingProgress.length() > 0UI) {
-                ("remote: " + UploadPackTransport.pendingProgress).println()
+                ConsoleText.println("remote: " + UploadPackTransport.pendingProgress)
                 UploadPackTransport.pendingProgress = ""
             }
         }

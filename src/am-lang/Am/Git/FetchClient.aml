@@ -35,11 +35,11 @@ namespace Am.Git
         // `refs/remotes/<remoteName>/`.
         static fun fetch(gitDir: String, remoteUrl: String, remoteName: String): Int {
             var url = GitUrl.parse(remoteUrl)
-            ("Fetching from " + url.toString()).println()
+            ConsoleText.println("Fetching from " + url.toString())
 
             var client = new UploadPackClient(url)
             var ad = client.getAdvertisement()
-            ("Remote advertised " + ad.refs.length().toString() + " refs").println()
+            ConsoleText.println("Remote advertised " + ad.refs.length().toString() + " refs")
 
             var store = new ObjectStore(gitDir)
             var wants = FetchClient.computeWants(ad, store)
@@ -47,18 +47,18 @@ namespace Am.Git
                 // Nothing to pull - release the ssh channel (if any) so we
                 // don't leave the child ssh/git-upload-pack process hanging.
                 client.close()
-                "Already up-to-date.".println()
+                ConsoleText.println("Already up-to-date.")
                 return 0
             }
-            ("Need " + wants.getSize().toString() + " new ref tip(s)").println()
+            ConsoleText.println("Need " + wants.getSize().toString() + " new ref tip(s)")
 
             var haves = FetchClient.collectHaves(gitDir, remoteName)
-            ("Sending " + haves.getSize().toString() + " have(s) for negotiation").println()
+            ConsoleText.println("Sending " + haves.getSize().toString() + " have(s) for negotiation")
 
             var pack = client.getPack(
                 wants, haves, UploadPackTransport.defaultCapabilities)
             client.close()
-            ("Received packfile: " + pack.length().toString() + " bytes").println()
+            ConsoleText.println("Received packfile: " + pack.length().toString() + " bytes")
 
             // Parse + resolve deltas. PackParser indexes by SHA; the
             // resolver folds delta entries back into the same map.
@@ -67,7 +67,7 @@ namespace Am.Git
             if (parsed.deltas.getSize() > 0) {
                 new DeltaResolver(parsed).resolveAll()
             }
-            ("Pack contained " + parsed.objects.getSize().toString() + " objects").println()
+            ConsoleText.println("Pack contained " + parsed.objects.getSize().toString() + " objects")
 
             var writer = new LooseObjectWriter(gitDir)
             var keys = parsed.objects.buildKeys()
@@ -80,10 +80,10 @@ namespace Am.Git
                 written = written + 1
                 i = i + 1
             }
-            ("Wrote " + written.toString() + " loose objects").println()
+            ConsoleText.println("Wrote " + written.toString() + " loose objects")
 
             var updated = FetchClient.updateRemoteTrackingRefs(gitDir, remoteName, ad)
-            ("Updated " + updated.toString() + " remote-tracking ref(s)").println()
+            ConsoleText.println("Updated " + updated.toString() + " remote-tracking ref(s)")
             return updated
         }
 

@@ -51,7 +51,7 @@ namespace Am.Git
             // Update HEAD to track the branch symbolically.
             ("ref: refs/heads/" + branch + "\n").writeToFile(gitDir + "/HEAD")
 
-            ("Switched to branch " + branch + " at " + commitSha).println()
+            ConsoleText.println("Switched to branch " + branch + " at " + commitSha)
         }
 
         // Apply `commitSha`'s tree to the working tree and re-seed

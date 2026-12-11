@@ -131,10 +131,67 @@ namespace Am.Git
         }
 
         /**
+         * Sorts this node's children (recursively) into git's subtree
+         * order: name LENGTH first, then byte-wise (cache-tree.c
+         * subtree_name_cmp). Git binary-searches the serialized list,
+         * so the on-disk order must match or lookups miss.
+         */
+        fun sortChildren() {
+            var n = this.children.getSize()
+            var i = 0
+            while (i < n - 1) {
+                var j = 0
+                while (j < n - 1 - i) {
+                    if (CacheTree.compareSubtreeNames(this.children.get(j).name,
+                                                      this.children.get(j + 1).name) > 0) {
+                        var t = this.children.get(j)
+                        this.children.set(j, this.children.get(j + 1))
+                        this.children.set(j + 1, t)
+                    }
+                    j = j + 1
+                }
+                i = i + 1
+            }
+            i = 0
+            while (i < n) {
+                this.children.get(i).sortChildren()
+                i = i + 1
+            }
+        }
+
+        // git's subtree_name_cmp (cache-tree.c): compare the UTF-8 BYTE
+        // length first, then memcmp over the bytes as unsigned values.
+        // NOT the character length/characters: for non-ASCII names the
+        // two orders differ (e.g. "æøå" is 3 chars but 6 bytes, so git
+        // sorts it after the 4-byte "abcd").
+        private static fun compareSubtreeNames(a: String, b: String): Int {
+            var ba = a.toBytes("UTF-8")
+            var bb = b.toBytes("UTF-8")
+            var la = ba.length()
+            var lb = bb.length()
+            if (la != lb) {
+                return la.toInt() - lb.toInt()
+            }
+            var i: UInt = 0UI
+            while (i < la) {
+                var ca = ba[i].toInt()
+                var cb = bb[i].toInt()
+                if (ca != cb) {
+                    return ca - cb
+                }
+                i++
+            }
+            return 0
+        }
+
+        /**
          * Appends this node and its children in on-disk form.
          * @param buf The byte list being built
          */
         fun serialize(buf: List<UByte>) {
+            // Children go out in git's subtree order (name length,
+            // then bytes) — see sortChildren.
+            this.sortChildren()
             var nameBytes = this.name.toBytes("UTF-8")
             var i = 0UI
             while (i < nameBytes.length()) {

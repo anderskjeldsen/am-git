@@ -86,6 +86,30 @@ namespace Am.Git.Tests {
             Assert.assertEquals("two", l2.get(1))
         }
 
+        // Lines keep the file's bytes exactly, like git (Redmine #988):
+        // a UTF-8 line reads back as the same text instead of one
+        // character per byte ("blåbær", not "blÃ¥bÃ¦r"), and a Latin-1
+        // line (an Amiga-native file, invalid as UTF-8) is passed
+        // through byte for byte rather than re-encoded.
+        test splitLinesKeepsBytes() {
+            var utf8 = LineDiff.splitLines("blåbær\nx\n".toBytes("UTF-8"))
+            Assert.assertEquals(2, utf8.getSize())
+            Assert.assertEquals("blåbær", utf8.get(0))
+
+            var latin1 = new UByte[5UI]
+            latin1[0UI] = 98UB    // b
+            latin1[1UI] = 108UB   // l
+            latin1[2UI] = 229UB   // å in ISO-8859-1
+            latin1[3UI] = 10UB
+            latin1[4UI] = 120UB   // x
+            var l = LineDiff.splitLines(latin1)
+            Assert.assertEquals(2, l.getSize())
+            var back = l.get(0).toBytes("UTF-8")
+            Assert.assertEquals(3UI, back.length())
+            Assert.assertEquals(229, back[2UI].toInt())
+            Assert.assertEquals("x", l.get(1))
+        }
+
         // Binary detection: NUL byte trips it, plain text doesn't.
         test binaryDetection() {
             var text = "hello world".toBytes("UTF-8")

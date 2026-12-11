@@ -209,7 +209,7 @@ namespace Am.Git
                           unmergedList.getSize()
             if (changed == 0) {
                 if (!porcelain) {
-                    "nothing to commit, working tree clean".println()
+                    ConsoleText.println("nothing to commit, working tree clean")
                 }
                 return 0
             }
@@ -221,7 +221,7 @@ namespace Am.Git
             while (ui < unmergedList.getSize()) {
                 var path = unmergedList.get(ui)
                 var xy = idx.unmergedXY(path)
-                (xy + " " + path).println()
+                ConsoleText.println(xy + " " + path)
                 ui = ui + 1
             }
             // First column = staged status, second = unstaged status,
@@ -405,7 +405,7 @@ namespace Am.Git
             var changed = modified.getSize() + deleted.getSize() + untracked.getSize()
             if (changed == 0) {
                 if (!porcelain) {
-                    "nothing to commit, working tree clean".println()
+                    ConsoleText.println("nothing to commit, working tree clean")
                 }
                 return 0
             }
@@ -417,11 +417,11 @@ namespace Am.Git
 
         private static fun printBranchHeader(head: HeadInfo) {
             if (head.detached) {
-                ("HEAD detached at " + head.commitSha).println()
+                ConsoleText.println("HEAD detached at " + head.commitSha)
             } else if (head.commitSha == null) {
-                ("On branch " + head.branch + " - no commits yet").println()
+                ConsoleText.println("On branch " + head.branch + " - no commits yet")
             } else {
-                ("On branch " + head.branch).println()
+                ConsoleText.println("On branch " + head.branch)
             }
         }
 
@@ -431,7 +431,7 @@ namespace Am.Git
             StatusReport.sortBytewise(paths)
             var p = 0
             while (p < paths.getSize()) {
-                (prefix + paths.get(p)).println()
+                ConsoleText.println(prefix + paths.get(p))
                 p = p + 1
             }
         }
@@ -822,16 +822,18 @@ namespace Am.Git
                         // that DIFFERS is left alone — the entry keeps
                         // describing the staged blob.
                         if (entry != null && idx != null && entry.sha == sha) {
-                            entry.size = f.getSize().toUInt()
-                            var mtimeMs = f.getLastModified()
-                            var mtimeSec: UInt = 0UI
-                            if (mtimeMs > 0L) {
-                                mtimeSec = (mtimeMs / 1000L).toUInt()
+                            if (!FileStat.refreshEntry(entry, dirPath + "/" + name)) {
+                                entry.size = f.getSize().toUInt()
+                                var mtimeMs = f.getLastModified()
+                                var mtimeSec: UInt = 0UI
+                                if (mtimeMs > 0L) {
+                                    mtimeSec = (mtimeMs / 1000L).toUInt()
+                                }
+                                entry.mtimeSeconds = mtimeSec
+                                entry.mtimeNanos = 0UI
+                                entry.ctimeSeconds = mtimeSec
+                                entry.ctimeNanos = 0UI
                             }
-                            entry.mtimeSeconds = mtimeSec
-                            entry.mtimeNanos = 0UI
-                            entry.ctimeSeconds = mtimeSec
-                            entry.ctimeNanos = 0UI
                             idx.statsDirty = true
                         }
                     }
