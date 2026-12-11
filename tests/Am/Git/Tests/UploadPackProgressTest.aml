@@ -1,0 +1,43 @@
+namespace Am.Git.Tests {
+    class UploadPackProgressTest {
+        import Am.Lang
+        import Am.Git
+        import Am.Tests
+
+        test joinsPacketsSplitMidWord() {
+            var progress = new UploadPackProgress()
+            Assert.assertEquals(0, progress.read("Coun").getSize())
+            Assert.assertEquals(0, progress.read("ting ").getSize())
+            var lines = progress.read("objects: 100% (23/23), done.\nTotal 23\n")
+            Assert.assertEquals(2, lines.getSize())
+            Assert.assertEquals("remote: Counting objects: 100% (23/23), done.", lines.get(0))
+            Assert.assertEquals("remote: Total 23", lines.get(1))
+            Assert.assertEquals("", progress.flush())
+        }
+
+        test finishesCrLfSplitAcrossPackets() {
+            var progress = new UploadPackProgress()
+            Assert.assertEquals(0, progress.read("Counting objects: 4% (1/23)\rCounting objects: 100% (23/23), done.\r").getSize())
+            var lines = progress.read("\n\n")
+            Assert.assertEquals(1, lines.getSize())
+            Assert.assertEquals("remote: Counting objects: 100% (23/23), done.", lines.get(0))
+            Assert.assertEquals("", progress.flush())
+        }
+
+        test flushesLatestCrUpdate() {
+            var progress = new UploadPackProgress()
+            Assert.assertEquals(0, progress.read("Counting objects: 4% (1/23)\rCounting ob").getSize())
+            Assert.assertEquals(0, progress.read("jects: 8% (2/23)\r ").getSize())
+            Assert.assertEquals("remote: Counting objects: 8% (2/23)", progress.flush())
+            Assert.assertEquals("", progress.flush())
+        }
+
+        test flushesUnterminatedFinalLine() {
+            var progress = new UploadPackProgress()
+            Assert.assertEquals(0, progress.read("Compressing: 4%\rCompress").getSize())
+            Assert.assertEquals(0, progress.read("ing: done.").getSize())
+            Assert.assertEquals("remote: Compressing: done.", progress.flush())
+            Assert.assertEquals("", progress.flush())
+        }
+    }
+}
