@@ -1,5 +1,5 @@
 id: am-git
-version: 0.12.3
+version: 0.13.0
 type: application
 dependencies:
   - id: am-lang-core
@@ -79,6 +79,11 @@ platforms:
     additionalLinkerFlags:
       - -noixemul
 #      - -Wl,--gc-sections
+  # AmigaOS on the PowerPC under WarpOS (warpos-dev, #433).
+  - id: amigaos-wos
+    extends: amigaos
+    gccCommand: ppc-warpos-gcc -O2
+    linkerCommand: ppc-warpos-gcc
   - id: linux-x64
     extends: libc
     gccCommand: gcc
@@ -152,6 +157,12 @@ buildTargets:
     treeShake: true
     dockerBuild:
       image: amiga-gcc:13
+      buildPath: /host
+  - id: amigaos-wos_docker
+    platform: amigaos-wos
+    requiredStack: 262144
+    dockerBuild:
+      image: warpos-dev:next
       buildPath: /host
   # Cross-compile the test binary on m68k, then run it under headless
   # Amiberry (amlang-amiberry image, ROM + CLIDrive baked in) so the
