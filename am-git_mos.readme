@@ -1,4 +1,4 @@
-Short:        Native git client for MorphOS (clone/commit/pull/push)
+Short:        git client (clone/commit/push/pull)
 Author:       Anders Kjeldsen <kjeldsenanders@gmail.com>
 Uploader:     Anders Kjeldsen <kjeldsenanders@gmail.com>
 Type:         dev/misc

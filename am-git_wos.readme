@@ -1,0 +1,115 @@
+Short:        git client (clone/commit/push/pull)
+Author:       Anders Kjeldsen <kjeldsenanders@gmail.com>
+Uploader:     Anders Kjeldsen <kjeldsenanders@gmail.com>
+Type:         dev/misc
+Version:      0.13.0
+Requires:     WarpOS (PowerPC), AmiSSL 5.27 (https remotes)
+Architecture: ppc-warpup
+Distribution: Aminet
+
+am-git is a native git client for WarpOS (PowerPC), written in AmLang.
+This is the PowerPC build; the 68k build is am-git.lha.
+It speaks the git smart protocol directly over TCP/TLS.
+
+Commands: init, clone, fetch, pull, push, commit, add, unstage,
+rm, mv, status, log, diff, show, branch, tag, checkout, merge,
+rebase, cherry-pick, revert, reset, merge-base, config and more.
+Clone/fetch/push/pull work over https://, http:// and ssh
+remotes (validated byte-for-byte against reference git output
+on GitHub and a local git http-backend).
+
+https:// remotes need AmiSSL 5.27. Per-host credentials can be
+kept in ENV:AM_GIT_NETRC (netrc format), with
+AM_GIT_USERNAME/AM_GIT_PASSWORD as a simple single-login
+fallback - use a personal access token for GitHub.
+
+ssh remotes use an external ssh client - BebboSSH from Aminet:
+  1. setenv AM_GIT_SSH bebbossh
+  2. bebbosshkeygen -f ENVARC:.ssh/id_ed25519
+  3. register ENVARC:.ssh/id_ed25519.pub with the server
+     (GitHub: Settings -> SSH and GPG keys)
+On first connect am-git forwards bebbossh's trust-this-host
+question to your shell; answer yes once per host.
+
+Set stack to at least 100000 before running.
+
+Changes in 0.13.0 (correct file names, safer repositories):
+ - Clone works against GitHub again: the "version 1" line
+   its servers send is skipped, and the default branch is
+   taken from the server's HEAD, not guessed.
+ - Non-ASCII file names and text are right: names are
+   decoded as UTF-8, diff keeps each line's bytes, and
+   output to an Amiga console is converted to ISO-8859-1
+   (redirected output stays UTF-8).
+ - status no longer makes a real git rewrite your index:
+   the stat data is complete, and the cached-tree order
+   matches git's. A clone also writes git's own pack index.
+ - Commands that fail now return a non-zero exit code (10),
+   so scripts can tell. log stops at the edge of a shallow
+   clone instead of reporting a missing object.
+ - Clone progress lines print cleanly, one per phase.
+ - diff no longer reads work-tree files as "./path".
+ - Listing folders works on MorphOS' 68k emulation too.
+ - Git worktrees (linked work trees) and path checkout.
+
+Changes in 0.12.3 (speed):
+ - status is MUCH faster on big repositories. The file
+   info recorded at clone/checkout time is now used (and
+   kept up to date), so unchanged files are no longer
+   re-hashed on every run; .gitignore handling no longer
+   scans ignored directories; and untracked directories
+   are shown collapsed as "dir/" exactly like real git.
+ - clone is several times faster and uses far less
+   memory churn: pack download, delta reconstruction and
+   object hashing now move data in whole blocks instead
+   of one byte at a time.
+ - diff is faster and no longer lists untracked files
+   (matching real git).
+ - Fixed a latent bug in the TLS read/write path (a
+   buffer offset was ignored - harmless today, wrong
+   tomorrow).
+
+Changes in 0.12.2 (large-repo clones and stability):
+ - checkout is now safe like real git: it refuses to
+   overwrite local changes (commit or reset first) and
+   preserves untracked files - previously a branch switch
+   silently clobbered modified files and DELETED untracked
+   ones. reset --hard also keeps untracked files now.
+ - Cloning big repositories works now. Pack indexing is
+   streamed the way real git's index-pack does it - one
+   object at a time instead of unpacking the entire
+   history into RAM - which fixes crashes/corruption when
+   cloning multi-megabyte packs (e.g. from GitHub) on
+   memory-constrained Amigas. Progress is printed while
+   indexing so long clones no longer look hung.
+ - Fixed a batch of crashes on empty/fresh repositories:
+   the first commit in a new repo, diff/reset/merge with
+   an unborn or detached HEAD, and pull without an
+   explicit branch or remote URL.
+ - First MorphOS release ships alongside this version
+   (am-git_mos.lha, ppc-morphos).
+
+Changes in 0.12.1 (performance and fixes):
+ - Packed repositories are much faster. am-git now writes
+   a small index (.amidx) next to each packfile, so
+   commands read only the objects they need instead of
+   parsing the whole pack on every run.
+ - status/diff no longer re-hash unchanged files: they use
+   the index's stored size and timestamp (the same trick
+   real git uses), so status is quick even on large trees.
+ - Reading large files is dramatically faster (bulk reads
+   instead of one byte at a time).
+ - Fixed: files that are tracked but sit under a
+   .gitignore'd directory were wrongly reported as
+   deleted; they are now handled like real git.
+ - commit reads user.name / user.email from .git/config
+   and ~/.gitconfig, not just environment variables, so it
+   works on an already-configured repo.
+ - New command: unstage <path> - the inverse of add
+   (like git restore --staged / git reset HEAD <path>).
+ - show <commit>:<path> now prints a file's contents at
+   that commit, and log accepts a start ref
+   (log <branch|tag|commit>).
+
+See am-git.txt in the archive for full usage, the complete
+command set and credential setup.
