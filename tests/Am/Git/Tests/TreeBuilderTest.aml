@@ -121,6 +121,24 @@ namespace Am.Git.Tests {
             Assert.assertEquals("c3fe1f0484edb75ca3c4c5e49ba19d820c84c179", sha)
         }
 
+        // Non-ASCII names: git stores the raw UTF-8 bytes. The tree must
+        // hash like real git's, and parseTree must decode the name as
+        // UTF-8 (it used to turn each byte into its own character, so
+        // "æøå" came back as "Ã¦Ã¸Ã¥" - Redmine #972). Cross-checked:
+        //   git mktree <<< $'100644 blob e69de29bb2d1d6434b8b29ae775ad8c2e48c5391\tæøå.txt'
+        // → da7a1bb4b90541b7ea35bf838f6dd14a300c5081
+        test nonAsciiNameRoundTrip() {
+            var entries = List<TreeEntry>.newList<TreeEntry>()
+            entries.add(new TreeEntry("100644", "æøå.txt",
+                "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"))
+            var bytes = TreeBuilder.serialize(entries)
+            Assert.assertEquals("da7a1bb4b90541b7ea35bf838f6dd14a300c5081",
+                PackObject.computeSha("tree", bytes))
+            var parsed = WorkTree.parseTree(bytes)
+            Assert.assertEquals(1, parsed.getSize())
+            Assert.assertEquals("æøå.txt", parsed.get(0).name)
+        }
+
         private static fun zeroSha(): String {
             return "0000000000000000000000000000000000000000"
         }

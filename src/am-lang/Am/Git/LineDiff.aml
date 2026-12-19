@@ -24,25 +24,39 @@ namespace Am.Git
 
         // Split blob bytes into lines on '\n' (CR kept - byte-exact
         // like git). A trailing newline yields no phantom last line.
+        //
+        // Each line is made from its raw bytes (String.fromBytes copies
+        // them unchanged and print writes them unchanged), so diff
+        // output carries the file's own bytes whatever its encoding,
+        // as git's does: UTF-8 text prints as UTF-8, a Latin-1 file
+        // as Latin-1. Adding each byte as its own character instead
+        // re-encoded every non-ASCII byte as two (Redmine #988).
         static fun splitLines(bytes: UByte[]): List<String> {
             var out = List<String>.newList<String>()
-            var sb = new StringBuilder()
+            var start: UInt = 0UI
             var i: UInt = 0UI
             var n = bytes.length()
             while (i < n) {
-                var c = bytes[i].toInt()
-                if (c == 10) {
-                    out.add(sb.toString())
-                    sb = new StringBuilder()
-                } else {
-                    sb.addChar(c.toUShort())
+                if (bytes[i] == 10UB) {
+                    out.add(LineDiff.slice(bytes, start, i))
+                    start = i + 1UI
                 }
                 i++
             }
-            if (sb.getLength() > 0UI) {
-                out.add(sb.toString())
+            if (start < n) {
+                out.add(LineDiff.slice(bytes, start, n))
             }
             return out
+        }
+
+        private static fun slice(bytes: UByte[], from: UInt, to: UInt): String {
+            var part = new UByte[to - from]
+            var k: UInt = 0UI
+            while (k < to - from) {
+                part[k] = bytes[from + k]
+                k++
+            }
+            return String.fromBytes(part, "UTF-8")
         }
 
         static fun isBinary(bytes: UByte[]): Bool {

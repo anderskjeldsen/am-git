@@ -1,0 +1,50 @@
+namespace Am.Git
+{
+    // Full lstat() data for one path, so the git index's stat-cache
+    // fields (ctime/mtime sec+nsec, dev, ino, uid, gid, size) can be
+    // filled in exactly like real git does. Am.Lang's File only exposes
+    // millisecond mtime, which left everything else zeroed and made
+    // real git re-hash (and rewrite the index on) every file after an
+    // am-git clone/checkout/pull.
+    //
+    // libc (Linux / macOS / MorphOS) is the real implementation.
+    // AmigaOS is listed so the native file is not cross-compiled for
+    // the amiga target: its stub reports "not available" and callers
+    // keep the old File-based fallback.
+    #implementationPlatforms "libc", "amigaos"
+    native class FileStat
+    {
+        import Am.Lang
+
+        // lstat() of `path` into `out`, git index field order:
+        //   [0] ctime sec   [1] ctime nsec
+        //   [2] mtime sec   [3] mtime nsec
+        //   [4] dev  [5] ino  [6] uid  [7] gid  [8] size
+        // Every value is already truncated to 32 bits, exactly how git
+        // stores the fields in the index. Returns false when the path
+        // cannot be stat'd (missing, protected) or on platforms without
+        // the native support - the caller then keeps its fallback.
+        static native fun lstat(path: String, out: ULong[]): Bool
+
+        // Fill an index entry's stat-cache fields from the file at
+        // `fullPath`. Returns true when the full lstat succeeded;
+        // false leaves the entry untouched (the caller falls back to
+        // the File-based partial stat).
+        static fun refreshEntry(entry: IndexEntry, fullPath: String): Bool {
+            var out = new ULong[9UI]
+            if (!FileStat.lstat(fullPath, out)) {
+                return false
+            }
+            entry.ctimeSeconds = out[0UI].toUInt()
+            entry.ctimeNanos = out[1UI].toUInt()
+            entry.mtimeSeconds = out[2UI].toUInt()
+            entry.mtimeNanos = out[3UI].toUInt()
+            entry.dev = out[4UI].toUInt()
+            entry.ino = out[5UI].toUInt()
+            entry.uid = out[6UI].toUInt()
+            entry.gid = out[7UI].toUInt()
+            entry.size = out[8UI].toUInt()
+            return true
+        }
+    }
+}

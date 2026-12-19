@@ -157,7 +157,7 @@ namespace Am.Git
                 }
                 if (e.status != "D" && right.containsKey(e.path)) {
                     if (rightIsWorkTree) {
-                        rightBytes = DiffCommand.fileBytes(workTreePath + "/" + e.path)
+                        rightBytes = DiffCommand.fileBytes(DiffCommand.workFilePath(workTreePath, e.path))
                     } else {
                         rightBytes = DiffCommand.blobBytes(right.get(e.path), store)
                     }
@@ -196,6 +196,21 @@ namespace Am.Git
             }
             var obj = store.read(sha)
             return obj.content
+        }
+
+        // Path of work-tree file `rel` under `workTreePath`. "." (and
+        // "./...") is normalized away first: AmigaOS has no "." for the
+        // current directory, so "./notes.txt" names nothing there and
+        // `diff` used to show every modified file as emptied.
+        static fun workFilePath(workTreePath: String, rel: String): String {
+            var root = Repository.normalizePath(workTreePath)
+            if (root.length() == 0) {
+                return rel
+            }
+            if (root.endsWith("/") || root.endsWith(":")) {
+                return root + rel
+            }
+            return root + "/" + rel
         }
 
         private static fun fileBytes(path: String): UByte[] {

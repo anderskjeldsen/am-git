@@ -1,8 +1,8 @@
-Short:        Native git client for AmigaOS (clone/commit/push/pull)
+Short:        git client (clone/commit/push/pull)
 Author:       Anders Kjeldsen <kjeldsenanders@gmail.com>
 Uploader:     Anders Kjeldsen <kjeldsenanders@gmail.com>
 Type:         dev/misc
-Version:      0.12.3
+Version:      0.13.0
 Requires:     AmiSSL 5.27 (https remotes); bebbossh (optional, ssh remotes)
 Architecture: m68k-amigaos
 Distribution: Aminet
@@ -31,6 +31,25 @@ On first connect am-git forwards bebbossh's trust-this-host
 question to your shell; answer yes once per host.
 
 Set stack to at least 100000 before running.
+
+Changes in 0.13.0 (correct file names, safer repositories):
+ - Clone works against GitHub again: the "version 1" line
+   its servers send is skipped, and the default branch is
+   taken from the server's HEAD, not guessed.
+ - Non-ASCII file names and text are right: names are
+   decoded as UTF-8, diff keeps each line's bytes, and
+   output to an Amiga console is converted to ISO-8859-1
+   (redirected output stays UTF-8).
+ - status no longer makes a real git rewrite your index:
+   the stat data is complete, and the cached-tree order
+   matches git's. A clone also writes git's own pack index.
+ - Commands that fail now return a non-zero exit code (10),
+   so scripts can tell. log stops at the edge of a shallow
+   clone instead of reporting a missing object.
+ - Clone progress lines print cleanly, one per phase.
+ - diff no longer reads work-tree files as "./path".
+ - Listing folders works on MorphOS' 68k emulation too.
+ - Git worktrees (linked work trees) and path checkout.
 
 Changes in 0.12.3 (speed):
  - status is MUCH faster on big repositories. The file

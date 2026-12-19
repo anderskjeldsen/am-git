@@ -1,0 +1,194 @@
+namespace Am.Git
+{
+    // All of am-git's terminal output goes through here.
+    //
+    // Git content (paths, commit messages, diff lines) is UTF-8, and so
+    // are AmLang strings. Linux, macOS and MorphOS terminals show that
+    // as is. The AmigaOS console shows ISO-8859-1 instead, so there a
+    // UTF-8 "å" (C3 A5) would appear as "Ã¥", and some UTF-8 bytes are
+    // console control codes (0x9B starts a CSI sequence). When stdout is
+    // an Amiga console window (ConsoleKind), each line is converted to
+    // ISO-8859-1 first. Only the display changes: files, the index and
+    // objects keep their UTF-8 bytes, and redirected output (a file or a
+    // pipe) is not converted either.
+    class ConsoleText
+    {
+        import Am.Lang
+
+        // 0 = not asked yet, 1 = Amiga console, 2 = anything else.
+        private static var mode: Int = 0
+
+        static fun println(s: String) {
+            ConsoleText.forConsole(s).println()
+        }
+
+        static fun print(s: String) {
+            ConsoleText.forConsole(s).print()
+        }
+
+        private static fun forConsole(s: String): String {
+            if (ConsoleText.mode == 0) {
+                if (ConsoleKind.isAmigaConsole()) {
+                    ConsoleText.mode = 1
+                } else {
+                    ConsoleText.mode = 2
+                }
+            }
+            if (ConsoleText.mode == 1) {
+                return ConsoleText.toLatin1(s)
+            }
+            return s
+        }
+
+        // UTF-8 -> ISO-8859-1 for display.
+        //  * U+0000-U+007F and U+00A0-U+00FF map to the same byte.
+        //  * A few common typographic characters get ASCII stand-ins
+        //    (quotes, dashes, ellipsis, euro), everything else that
+        //    ISO-8859-1 lacks becomes '?'.
+        //  * U+0080-U+009F become '?': in ISO-8859-1 those are control
+        //    codes, and 0x9B would start a console escape sequence.
+        //  * Bytes that are not valid UTF-8 are kept as they are: they
+        //    most likely come from a file that already is ISO-8859-1
+        //    (written on the Amiga), which the console shows correctly.
+        // Pure ASCII (the usual case) is returned unchanged without
+        // copying.
+        static fun toLatin1(s: String): String {
+            var bytes = s.toBytes("UTF-8")
+            var n = bytes.length().toInt()
+            var i = 0
+            var ascii = true
+            while (i < n) {
+                if (bytes[i.toUInt()].toInt() >= 128) {
+                    ascii = false
+                    break
+                }
+                i = i + 1
+            }
+            if (ascii) {
+                return s
+            }
+
+            var out = new UByte[(n * 3).toUInt()]
+            var o = 0
+            i = 0
+            while (i < n) {
+                var b0 = bytes[i.toUInt()].toInt()
+                if (b0 < 128) {
+                    out[o.toUInt()] = b0.toUByte()
+                    o = o + 1
+                    i = i + 1
+                    continue
+                }
+                var len = ConsoleText.sequenceLength(bytes, i, n)
+                if (len == 0) {
+                    // Not UTF-8: pass the byte through untouched.
+                    out[o.toUInt()] = b0.toUByte()
+                    o = o + 1
+                    i = i + 1
+                    continue
+                }
+                var cp = ConsoleText.decode(bytes, i, len)
+                i = i + len
+                if (cp >= 160 && cp <= 255) {
+                    out[o.toUInt()] = cp.toUByte()
+                    o = o + 1
+                } else {
+                    var sub = ConsoleText.standIn(cp)
+                    var k = 0
+                    while (k < sub.length()) {
+                        out[o.toUInt()] = sub.characterAt(k.toUInt()).toInt().toUByte()
+                        o = o + 1
+                        k = k + 1
+                    }
+                }
+            }
+            var result = new UByte[o.toUInt()]
+            var r = 0
+            while (r < o) {
+                result[r.toUInt()] = out[r.toUInt()]
+                r = r + 1
+            }
+            return String.fromBytes(result, "UTF-8")
+        }
+
+        // Length of the well-formed UTF-8 sequence at `i`, or 0 when the
+        // bytes there are not one (stray continuation byte, overlong
+        // form, truncated sequence, surrogate, beyond U+10FFFF).
+        private static fun sequenceLength(bytes: UByte[], i: Int, n: Int): Int {
+            var b0 = bytes[i.toUInt()].toInt()
+            var len = 0
+            var min = 0
+            if (b0 >= 0xC2 && b0 <= 0xDF) {
+                len = 2
+                min = 0x80
+            } else if (b0 >= 0xE0 && b0 <= 0xEF) {
+                len = 3
+                min = 0x800
+            } else if (b0 >= 0xF0 && b0 <= 0xF4) {
+                len = 4
+                min = 0x10000
+            } else {
+                return 0
+            }
+            if (i + len > n) {
+                return 0
+            }
+            var k = 1
+            while (k < len) {
+                var b = bytes[(i + k).toUInt()].toInt()
+                if (b < 0x80 || b > 0xBF) {
+                    return 0
+                }
+                k = k + 1
+            }
+            var cp = ConsoleText.decode(bytes, i, len)
+            if (cp < min || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) {
+                return 0
+            }
+            return len
+        }
+
+        private static fun decode(bytes: UByte[], i: Int, len: Int): Int {
+            var b0 = bytes[i.toUInt()].toInt()
+            var cp = 0
+            if (len == 2) {
+                cp = b0 & 0x1F
+            } else if (len == 3) {
+                cp = b0 & 0x0F
+            } else {
+                cp = b0 & 0x07
+            }
+            var k = 1
+            while (k < len) {
+                cp = cp * 64 + (bytes[(i + k).toUInt()].toInt() & 0x3F)
+                k = k + 1
+            }
+            return cp
+        }
+
+        private static fun standIn(cp: Int): String {
+            if (cp == 0x2018 || cp == 0x2019 || cp == 0x201A || cp == 0x2032) {
+                return "'"
+            }
+            if (cp == 0x201C || cp == 0x201D || cp == 0x201E || cp == 0x2033) {
+                return "\""
+            }
+            if (cp == 0x2010 || cp == 0x2011 || cp == 0x2012 || cp == 0x2013 || cp == 0x2014 || cp == 0x2212) {
+                return "-"
+            }
+            if (cp == 0x2026) {
+                return "..."
+            }
+            if (cp == 0x20AC) {
+                return "EUR"
+            }
+            if (cp == 0x2022) {
+                return "*"
+            }
+            if (cp == 0x2009 || cp == 0x202F) {
+                return " "
+            }
+            return "?"
+        }
+    }
+}

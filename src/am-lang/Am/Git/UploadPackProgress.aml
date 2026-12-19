@@ -1,0 +1,57 @@
+namespace Am.Git
+{
+    class UploadPackProgress
+    {
+        import Am.Lang
+        import Am.Collections
+
+        private var fragment: String = ""
+        private var pending: String = ""
+
+        // Packet boundaries can fall anywhere in a line. CR replaces the
+        // pending update, and LF emits the latest nonblank update.
+        fun read(msg: String): List<String> {
+            var lines = List<String>.newList<String>()
+            var start = 0UI
+            var i = 0UI
+            var length = msg.length().toUInt()
+            while (i < length) {
+                var ch = msg.characterAt(i)
+                if (ch == 13US || ch == 10US) {
+                    this.fragment = this.fragment + msg.substring(start, i - start)
+                    this.finishFragment()
+                    if (ch == 10US) {
+                        var line = this.flush()
+                        if (line != "") {
+                            lines.add(line)
+                        }
+                    }
+                    start = i + 1UI
+                }
+                i++
+            }
+            if (start < length) {
+                this.fragment = this.fragment + msg.substringToEnd(start)
+            }
+            return lines
+        }
+
+        private fun finishFragment() {
+            var update = this.fragment.trim()
+            if (update != "") {
+                this.pending = update
+            }
+            this.fragment = ""
+        }
+
+        fun flush(): String {
+            this.finishFragment()
+            if (this.pending == "") {
+                return ""
+            }
+            var line = "remote: " + this.pending
+            this.pending = ""
+            return line
+        }
+    }
+}

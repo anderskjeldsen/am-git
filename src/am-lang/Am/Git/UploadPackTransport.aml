@@ -176,6 +176,7 @@ namespace Am.Git
         // fall into the raw-pack fallback and corrupt the pack.
         static fun extractPackWithShallow(body: UByte[], shallowOut: List<String>): UByte[] {
             var reader = new PktLineReader(body)
+            var progress = new UploadPackProgress()
             var sawAck = false
             // Doubling UByte[] + bulk copyTo per side-band frame. This
             // used to be a List<UByte> fed ONE BYTE AT A TIME - 18.5M
@@ -231,7 +232,12 @@ namespace Am.Git
                     used = used + chunk
                 } else if (band == 2) {
                     var msg = String.fromBytes(UploadPackTransport.sliceBytes(payload, 1, payload.length().toInt() - 1), "UTF-8")
-                    ("remote: " + msg.trim()).println()
+                    var lines = progress.read(msg)
+                    var i = 0
+                    while (i < lines.getSize()) {
+                        ConsoleText.println(lines.get(i))
+                        i++
+                    }
                 } else if (band == 3) {
                     var msg = String.fromBytes(UploadPackTransport.sliceBytes(payload, 1, payload.length().toInt() - 1), "UTF-8")
                     throw new Exception("Server reported fatal error: " + msg)
@@ -243,6 +249,10 @@ namespace Am.Git
                     payload.copyTo(buf, used, 0UI, chunk)
                     used = used + chunk
                 }
+            }
+            var finalProgress = progress.flush()
+            if (finalProgress != "") {
+                ConsoleText.println(finalProgress)
             }
             return buf.subArray(0UI, used)
         }

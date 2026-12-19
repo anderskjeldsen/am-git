@@ -125,7 +125,7 @@ namespace Am.Git
 
         // Convenience: look up the URL for a remote by name (defaults
         // to "origin"). Returns null when the remote isn't configured.
-        fun getRemoteUrl(remoteName: String): String {
+        fun getRemoteUrl(remoteName: String): String? {
             return this.getValue("remote." + remoteName + ".url")
         }
 

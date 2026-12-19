@@ -46,7 +46,7 @@ namespace Am.Git
             var head = HeadReader.read(gitDir)
             if (branch == null) {
                 if (head.detached) {
-                    "pull: HEAD is detached - pass <branch> explicitly".println()
+                    ConsoleText.println("pull: HEAD is detached - pass <branch> explicitly")
                     return 0
                 }
                 branch = head.branch
@@ -58,19 +58,19 @@ namespace Am.Git
                 var cfg = GitConfig.read(gitDir)
                 url = cfg.getRemoteUrl(remoteName)
                 if (url == null) {
-                    ("pull: no URL set for remote '" + remoteName + "'").println()
+                    ConsoleText.println("pull: no URL set for remote '" + remoteName + "'")
                     return 0
                 }
             }
 
-            ("Pulling " + branch + " from " + url).println()
+            ConsoleText.println("Pulling " + branch + " from " + url)
             FetchClient.fetch(gitDir, url, remoteName)
 
             // Remote-tracking ref now reflects what the server has.
             var remoteRefPath = Repository.commonDir(gitDir) + "/refs/remotes/" + remoteName + "/" + branch
             var remoteRef = new File(remoteRefPath)
             if (!remoteRef.exists()) {
-                ("pull: remote did not advertise refs/heads/" + branch).println()
+                ConsoleText.println("pull: remote did not advertise refs/heads/" + branch)
                 return 0
             }
             var remoteSha = String.readFromFile(remoteRefPath).trim()
@@ -81,7 +81,7 @@ namespace Am.Git
             var localSha: String? = RefStore.resolve(gitDir, "refs/heads/" + branch)
 
             if (localSha == remoteSha) {
-                ("Already up-to-date: " + branch + " = " + remoteSha).println()
+                ConsoleText.println("Already up-to-date: " + branch + " = " + remoteSha)
                 return 1
             }
 
@@ -96,8 +96,8 @@ namespace Am.Git
                     // refs/remotes/<remote>/<branch> points at the server's
                     // tip - hand the 3-way merge to the CLI layer, which
                     // reuses the same machinery as `am-git merge`.
-                    ("pull: " + branch + " and " + remoteName + "/" + branch +
-                     " have diverged - merging").println()
+                    ConsoleText.println("pull: " + branch + " and " + remoteName + "/" + branch +
+                     " have diverged - merging")
                     return 2
                 }
             }
@@ -107,7 +107,7 @@ namespace Am.Git
             Repository.ensureParentDir(localRefPath)
             (remoteSha + "\n").writeToFile(localRefPath)
             CheckoutClient.checkout(gitDir, workTreePath, branch)
-            ("Fast-forwarded " + branch + " -> " + remoteSha).println()
+            ConsoleText.println("Fast-forwarded " + branch + " -> " + remoteSha)
             return 1
         }
 

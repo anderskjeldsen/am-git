@@ -29,11 +29,17 @@
 
 #define AM_GIT_CHAN_MAX_ARGS 128
 
-/* MorphOS has no socketpair()/fork()/execvp() process model, so the ssh
+/* MorphOS (and AROS) have no socketpair()/fork()/execvp() process model, so the ssh
  * transport can't spawn its `ssh` helper there at all. Compile clean
  * stubs that throw a clear error instead — https:// remotes (the AmiSSL
  * path) are unaffected, and every non-network command works as normal. */
-#ifdef __MORPHOS__
+#if defined(__MORPHOS__) || defined(__AROS__)
+
+#ifdef __AROS__
+#define AM_GIT_NO_SSH_MSG "ssh remotes are not supported on AROS yet - use an https:// remote"
+#else
+#define AM_GIT_NO_SSH_MSG "ssh remotes are not supported on morphos-ppc yet - use an https:// remote"
+#endif
 
 function_result Am_Git_CommandChannel__native_init_0(aobject * const this)
 {
@@ -57,7 +63,7 @@ function_result Am_Git_CommandChannel_spawnNative_0(aobject * const this, aobjec
 {
 	function_result __result = { .has_return_value = false };
 	__throw_simple_exception(
-		"ssh remotes are not supported on morphos-ppc yet - use an https:// remote",
+		AM_GIT_NO_SSH_MSG,
 		"in Am_Git_CommandChannel_spawnNative_0", &__result);
 	return __result;
 }
@@ -66,7 +72,7 @@ function_result Am_Git_CommandChannel_read_0(aobject * const this, aobject * dat
 {
 	function_result __result = { .has_return_value = true };
 	__throw_simple_exception(
-		"ssh remotes are not supported on morphos-ppc yet - use an https:// remote",
+		AM_GIT_NO_SSH_MSG,
 		"in Am_Git_CommandChannel_read_0", &__result);
 	__result.return_value.value.int_value = 0;
 	return __result;
@@ -76,7 +82,7 @@ function_result Am_Git_CommandChannel_write_0(aobject * const this, aobject * da
 {
 	function_result __result = { .has_return_value = true };
 	__throw_simple_exception(
-		"ssh remotes are not supported on morphos-ppc yet - use an https:// remote",
+		AM_GIT_NO_SSH_MSG,
 		"in Am_Git_CommandChannel_write_0", &__result);
 	__result.return_value.value.int_value = 0;
 	return __result;
@@ -95,7 +101,7 @@ function_result Am_Git_CommandChannel_close_0(aobject * const this)
 	return __result;
 }
 
-#else /* !__MORPHOS__ — the real socketpair/fork implementation */
+#else /* !__MORPHOS__ && !__AROS__ — the real socketpair/fork implementation */
 
 // __unwrap(this): if `this` crossed a thread the runtime handed us a
 // wrapper (class_ptr == NULL) whose real object lives in object_wrapper.
@@ -356,4 +362,4 @@ function_result Am_Git_CommandChannel_close_0(aobject * const this)
 	return __result;
 }
 
-#endif /* !__MORPHOS__ */
+#endif /* !__MORPHOS__ && !__AROS__ */

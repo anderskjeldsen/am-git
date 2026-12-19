@@ -33,7 +33,7 @@ namespace Am.Git.Tests {
         // and an uppercase-half mismatch is silent corruption.
         test toHexIsLowercase() {
             var raw = new UByte[1UI]
-            raw[0UI] = 0xABUB
+            raw[0UI] = (0xAB as UByte)
             var hex = HexUtil.toHex(raw)
             Assert.assertEquals("ab", hex)
         }

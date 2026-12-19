@@ -68,6 +68,14 @@ namespace Am.Git
                     continue
                 }
                 var line = frame.textPayload()
+                // Asked for protocol v1 (Git-Protocol: version=1), a server
+                // such as GitHub answers with a "version 1" line before the
+                // refs. It is not a ref: taking it for the first one left the
+                // real HEAD line (and its \0 capabilities) parsed as a plain
+                // ref, so headSha() found no HEAD and every clone failed.
+                if (firstReal && line.startsWith("version ")) {
+                    continue
+                }
                 if (firstReal) {
                     firstReal = false
                     // First ref line: "<sha> <name>\0<cap1> <cap2> ..."
@@ -90,6 +98,14 @@ namespace Am.Git
                         }
                     }
                 } else {
+                    // Defensive: a NUL in a later line means capabilities
+                    // were attached there (shouldn't happen once version
+                    // lines are skipped above) - strip them so the ref
+                    // name never carries the "\0<caps>" suffix.
+                    var nul2 = RefAdvertisement.indexOfChar(line, 0US)
+                    if (nul2 >= 0) {
+                        line = line.substring(0UI, nul2.toUInt())
+                    }
                     var entry = RefAdvertisement.parseRefLine(line)
                     if (entry != null) {
                         if (entry.name.endsWith("^{}")) {
@@ -166,12 +182,35 @@ namespace Am.Git
             return null
         }
 
-        // Best-effort: determine which `refs/heads/<x>` ref currently
-        // shares HEAD's SHA. The smart-HTTP v1 advertisement doesn't
-        // explicitly tell us which branch HEAD tracks, so we infer it
-        // from the SHA. Falls back to "main" when unknown - matching
-        // what `git clone` does today.
+        // The branch HEAD points at, as reported by the server's
+        // `symref=HEAD:refs/heads/<x>` capability on the first ref line
+        // (capabilities follow a NUL after the first ref name). Returns
+        // the bare branch name, or null when no such capability was sent.
+        fun headSymrefBranch(): String? {
+            var i = 0
+            while (i < this.capabilities.length().toInt()) {
+                var c = this.capabilities[i.toUInt()]
+                var prefix = "symref=HEAD:refs/heads/"
+                if (c.startsWith(prefix)) {
+                    return c.substringToEnd(prefix.length().toUInt())
+                }
+                i++
+            }
+            return null
+        }
+
+        // Which `refs/heads/<x>` ref HEAD tracks. The server tells us
+        // explicitly via the `symref=HEAD:...` capability - prefer that,
+        // because several branches can share HEAD's commit and the SHA
+        // match below would just pick the alphabetically first one. Only
+        // when no symref was sent do we fall back to inferring from the
+        // SHA. Falls back to "main" when unknown - matching what
+        // `git clone` does today.
         fun defaultBranch(): String {
+            var symref = this.headSymrefBranch()
+            if (symref != null) {
+                return symref
+            }
             var head = this.headSha()
             if (head != null) {
                 var i = 0

@@ -314,10 +314,10 @@ namespace Am.Git.Tests {
         // forces our `looksBinary` heuristic to return true.
         private static fun binaryBytes(lastByte: UByte): UByte[] {
             var out = new UByte[5UI]
-            out[0UI] = 0x89UB
-            out[1UI] = 0x50UB
+            out[0UI] = (0x89 as UByte)
+            out[1UI] = (0x50 as UByte)
             out[2UI] = 0UB       // <- the NUL that marks it binary
-            out[3UI] = 0x4eUB
+            out[3UI] = (0x4e as UByte)
             out[4UI] = lastByte
             return out
         }

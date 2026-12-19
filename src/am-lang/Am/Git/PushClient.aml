@@ -44,14 +44,14 @@ namespace Am.Git
 
         static fun push(gitDir: String, remoteUrl: String, branch: String, force: Bool): Bool {
             var url = GitUrl.parse(remoteUrl)
-            ("Pushing to " + url.toString()).println()
+            ConsoleText.println("Pushing to " + url.toString())
 
             // Resolve local commit for the branch.
             var localSha = PushClient.readLocalBranch(gitDir, branch)
             if (localSha == null) {
                 throw new Exception("Local ref refs/heads/" + branch + " not found in " + gitDir)
             }
-            ("Local refs/heads/" + branch + " = " + localSha).println()
+            ConsoleText.println("Local refs/heads/" + branch + " = " + localSha)
 
             // Ask the server what it currently has. One client instance
             // carries the ssh channel from advertisement through delivery
@@ -59,7 +59,7 @@ namespace Am.Git
             // request).
             var client = new ReceivePackClient(url)
             var ad = client.getAdvertisement()
-            ("Remote advertised " + ad.refs.length().toString() + " refs").println()
+            ConsoleText.println("Remote advertised " + ad.refs.length().toString() + " refs")
 
             var remoteRefName = "refs/heads/" + branch
             var existing = ad.findRef(remoteRefName)
@@ -70,7 +70,7 @@ namespace Am.Git
 
             if (oldSha == localSha) {
                 client.close()
-                ("Already up-to-date: " + remoteRefName + " = " + localSha).println()
+                ConsoleText.println("Already up-to-date: " + remoteRefName + " = " + localSha)
                 return true
             }
 
@@ -82,10 +82,10 @@ namespace Am.Git
             if (!force && oldSha != ReceivePackRequest.zeroSha) {
                 if (!PullClient.isAncestor(store, oldSha, localSha)) {
                     client.close()
-                    ("push: refusing non-fast-forward of " + remoteRefName +
+                    ConsoleText.println("push: refusing non-fast-forward of " + remoteRefName +
                      " (remote " + oldSha.substring(0UI, 7UI) +
-                     " is not an ancestor of local " + localSha.substring(0UI, 7UI) + ")").println()
-                    "Pull/merge first, or re-run with --force to overwrite.".println()
+                     " is not an ancestor of local " + localSha.substring(0UI, 7UI) + ")")
+                    ConsoleText.println("Pull/merge first, or re-run with --force to overwrite.")
                     return false
                 }
             }
@@ -95,7 +95,7 @@ namespace Am.Git
             // history.
             var walker = new ObjectWalker(store)
             var shas = walker.collect(localSha, oldSha)
-            ("Sending " + shas.getSize().toString() + " objects").println()
+            ConsoleText.println("Sending " + shas.getSize().toString() + " objects")
 
             var objects = List<PackObject>.newList<PackObject>()
             var i = 0
@@ -109,7 +109,7 @@ namespace Am.Git
             }
 
             var pack = PackWriter.writePack(objects)
-            ("Pack: " + pack.length().toString() + " bytes").println()
+            ConsoleText.println("Pack: " + pack.length().toString() + " bytes")
 
             var updates = List<RefUpdate>.newList<RefUpdate>()
             updates.add(new RefUpdate(oldSha, localSha, remoteRefName))
@@ -151,23 +151,23 @@ namespace Am.Git
                     var status = line.substringToEnd(7UI)
                     if (status == "ok") {
                         unpackOk = true
-                        "unpack: ok".println()
+                        ConsoleText.println("unpack: ok")
                     } else {
-                        ("unpack: " + status).println()
+                        ConsoleText.println("unpack: " + status)
                     }
                 } else if (line.startsWith("ok ")) {
                     var name = line.substringToEnd(3UI)
-                    ("ok " + name).println()
+                    ConsoleText.println("ok " + name)
                     if (name == refName) {
                         refOk = true
                     }
                 } else if (line.startsWith("ng ")) {
                     var rest = line.substringToEnd(3UI)
-                    ("ng " + rest).println()
+                    ConsoleText.println("ng " + rest)
                 } else {
                     // Treat anything else (server messages on band 2/3,
                     // textual progress) as informational.
-                    line.println()
+                    ConsoleText.println(line)
                 }
             }
             return unpackOk && refOk

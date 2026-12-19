@@ -1,0 +1,47 @@
+namespace Am.Git.Tests {
+
+    // The ref advertisement parser against what GitHub sends for
+    // GET info/refs with Git-Protocol: version=1 (the header
+    // UploadPackTransport sets): a "version 1" line before the refs.
+    class RefAdvertisementTest {
+        import Am.Lang
+        import Am.Git
+        import Am.Tests
+
+        // '~' stands for the NUL between the first ref and its capabilities.
+        static fun body(text: String): UByte[] {
+            var b = text.toBytes("UTF-8")
+            for (i = 0 until b.length().toInt()) {
+                if (b[i.toUInt()] == 126UB) { b[i.toUInt()] = 0UB }
+            }
+            return b
+        }
+
+        test versionOneLineIsNotARef() {
+            var ad = RefAdvertisement.parse(RefAdvertisementTest.body("001e# service=git-upload-pack\n0000000eversion 1\n0081c8e522b86a4c940130b0aae1658dd6c32fc9c3d6 HEAD~multi_ack side-band-64k ofs-delta symref=HEAD:refs/heads/main agent=git/github\n003dc8e522b86a4c940130b0aae1658dd6c32fc9c3d6 refs/heads/main\n003e3805c9f2a227eacbc6952069055a9ba29b16ad4c refs/heads/topic\n0000"))
+            Assert.assertEquals(3, ad.refs.length().toInt())
+            Assert.assertEquals("HEAD", ad.refs[0UI].name)
+            Assert.assertEquals("c8e522b86a4c940130b0aae1658dd6c32fc9c3d6", ad.headSha())
+            Assert.assertEquals("main", ad.defaultBranch())
+        }
+
+        // Two branches at the SAME sha as HEAD: the SHA-match fallback
+        // would pick the alphabetically first ("compiler-0.16.0"), so
+        // the server's symref=HEAD:refs/heads/main capability must win.
+        test symrefCapabilityBeatsAlphabeticalShaMatch() {
+            var ad = RefAdvertisement.parse(RefAdvertisementTest.body("001e# service=git-upload-pack\n0000000eversion 1\n004ec8e522b86a4c940130b0aae1658dd6c32fc9c3d6 HEAD~symref=HEAD:refs/heads/main\n0048c8e522b86a4c940130b0aae1658dd6c32fc9c3d6 refs/heads/compiler-0.16.0\n003dc8e522b86a4c940130b0aae1658dd6c32fc9c3d6 refs/heads/main\n0000"))
+            Assert.assertEquals(3, ad.refs.length().toInt())
+            Assert.assertEquals("main", ad.headSymrefBranch())
+            Assert.assertEquals("main", ad.defaultBranch())
+        }
+
+        // No symref capability (dumb/older server): fall back to the
+        // first refs/heads/* sharing HEAD's SHA.
+        test noSymrefFallsBackToShaMatch() {
+            var ad = RefAdvertisement.parse(RefAdvertisementTest.body("001e# service=git-upload-pack\n0000000eversion 1\n0065c8e522b86a4c940130b0aae1658dd6c32fc9c3d6 HEAD~multi_ack side-band-64k ofs-delta agent=git/github\n0048c8e522b86a4c940130b0aae1658dd6c32fc9c3d6 refs/heads/compiler-0.16.0\n003dc8e522b86a4c940130b0aae1658dd6c32fc9c3d6 refs/heads/main\n0000"))
+            Assert.assertEquals(3, ad.refs.length().toInt())
+            Assert.assertTrue(ad.headSymrefBranch() == null)
+            Assert.assertEquals("compiler-0.16.0", ad.defaultBranch())
+        }
+    }
+}

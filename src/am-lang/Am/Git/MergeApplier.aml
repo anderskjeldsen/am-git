@@ -135,8 +135,8 @@ namespace Am.Git
                 // is null) - same as real git when a binary conflict
                 // happens. The user uses `am-git checkout --theirs`
                 // / `--ours` (not implemented yet) or another tool.
-                ("warning: binary conflict in " + entry.path +
-                    " - workdir kept at HEAD; resolve via index stages").println()
+                ConsoleText.println("warning: binary conflict in " + entry.path +
+                    " - workdir kept at HEAD; resolve via index stages")
                 if (oursContent != null) {
                     Repository.writeBytes(fullPath, oursContent)
                 } else {
