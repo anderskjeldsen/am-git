@@ -28,7 +28,7 @@ namespace Am.Git
                 i++
             }
             var j = 0
-            while (j < payload.length()) {
+            while ((j as UInt) < payload.length()) {
                 out[(j + 4).toUInt()] = payload[j]
                 j++
             }
@@ -131,13 +131,13 @@ namespace Am.Git
         }
 
         fun hasMore(): Bool {
-            return this.offset < this.buffer.length()
+            return (this.offset as UInt) < this.buffer.length()
         }
 
         // Reads the next pkt-line from the buffer. Returns null at EOF.
         // Throws on a malformed length prefix.
         fun next(): PktLineFrame? {
-            if (this.offset + 4 > this.buffer.length()) {
+            if (((this.offset + 4) as UInt) > this.buffer.length()) {
                 return null
             }
             var len = PktLine.parseHex(this.buffer, this.offset, 4)
@@ -154,7 +154,7 @@ namespace Am.Git
                 throw new Exception("Pkt-line length below minimum: " + len.toString())
             }
             var payloadLen = (len - 4) as UInt
-            if ((this.offset + len) > this.buffer.length()) {
+            if (((this.offset + len) as UInt) > this.buffer.length()) {
                 throw new Exception("Truncated pkt-line: header says " + len.toString() + " bytes")
             }
             // Bulk slice — this runs once per pkt-line frame of a pack

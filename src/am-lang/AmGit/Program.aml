@@ -179,7 +179,7 @@ namespace AmGit
                 var chunk = proc.tryReadOutputBytes()
                 if (chunk.length() > 0) {
                     var j = 0
-                    while (j < chunk.length()) {
+                    while ((j as UInt) < chunk.length()) {
                         got.add(chunk[j.toUInt()])
                         j = j + 1
                     }
@@ -2908,7 +2908,7 @@ namespace AmGit
 
         private static fun isHex(s: String): Bool {
             var i: UInt = 0UI
-            while (i < s.length()) {
+            while (i < (s.length() as UInt)) {
                 var c = s.characterAt(i).toInt()
                 var ok = (c >= 48 && c <= 57) ||      // 0-9
                          (c >= 97 && c <= 102) ||     // a-f

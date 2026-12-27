@@ -206,7 +206,7 @@ namespace Am.Git.Tests {
                 min = b.length()
             }
             var i = 0UI
-            while (i < min) {
+            while (i < (min as UInt)) {
                 var ca = a.characterAt(i).toInt()
                 var cb = b.characterAt(i).toInt()
                 if (ca != cb) {

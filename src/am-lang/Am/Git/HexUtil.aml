@@ -32,7 +32,7 @@ namespace Am.Git
             var len = bytes.length()
             var out = new UByte[(len * 2) as UInt]
             var i = 0
-            while (i < len) {
+            while ((i as UInt) < len) {
                 var b = bytes[i]
                 var hi = ((b.toInt() / 16) as UByte) & (0x0F as UByte)
                 var lo = (b.toInt() % 16) as UByte

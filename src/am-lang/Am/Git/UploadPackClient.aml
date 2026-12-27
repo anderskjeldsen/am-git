@@ -190,7 +190,7 @@ namespace Am.Git
 
         private static fun appendAll(list: List<UByte>, bytes: UByte[]) {
             var i = 0
-            while (i < bytes.length()) {
+            while ((i as UInt) < bytes.length()) {
                 list.add(bytes[i.toUInt()])
                 i = i + 1
             }

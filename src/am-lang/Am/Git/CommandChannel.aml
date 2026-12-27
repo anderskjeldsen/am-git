@@ -54,8 +54,8 @@ namespace Am.Git
         fun writeAll(bytes: UByte[]) {
             var total = bytes.length()
             var sent = 0
-            while (sent < total) {
-                var n = this.write(bytes, sent.toLong(), (total - sent).toUInt())
+            while ((sent as UInt) < total) {
+                var n = this.write(bytes, sent.toLong(), total - (sent as UInt))
                 if (n == 0UI) {
                     throw new Exception("CommandChannel.writeAll: child closed the pipe early")
                 }

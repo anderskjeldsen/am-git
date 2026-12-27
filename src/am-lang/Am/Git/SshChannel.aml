@@ -76,7 +76,7 @@ namespace Am.Git
             }
             // Refill the pending buffer if drained: poll the ring until
             // bytes arrive or the child exits (EOF).
-            if (this.pendingPos >= this.pending.length()) {
+            if ((this.pendingPos as UInt) >= this.pending.length()) {
                 loop {
                     var got = rp.tryReadOutputBytes()
                     if (got.length() > 0) {
@@ -90,9 +90,9 @@ namespace Am.Git
                     Thread.sleep(5L)
                 }
             }
-            var avail = this.pending.length() - this.pendingPos
+            var avail = this.pending.length() - (this.pendingPos as UInt)
             var n = length.toInt()
-            if (n > avail) {
+            if ((n as UInt) > avail) {
                 n = avail
             }
             var i = 0
@@ -158,8 +158,8 @@ namespace Am.Git
         fun writeAll(bytes: UByte[]) {
             var total = bytes.length()
             var sent = 0
-            while (sent < total) {
-                var n = this.write(bytes, sent.toLong(), (total - sent).toUInt())
+            while ((sent as UInt) < total) {
+                var n = this.write(bytes, sent.toLong(), total - (sent as UInt))
                 if (n == 0UI) {
                     throw new Exception("SshChannel.writeAll: pipe closed early")
                 }
