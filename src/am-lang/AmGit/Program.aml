@@ -1327,15 +1327,7 @@ namespace AmGit
         // is fast-forwardable.
         private static fun fastForwardMerge(head: HeadInfo, theirsSha: String,
                                              theirsName: String) {
-            var refPath = Program.commonDir() + "/refs/heads/" + head.branch
-            Repository.ensureParentDir(refPath)
-            (theirsSha + "\n").writeToFile(refPath)
-
-            // Checkout the new tree on top of the working tree. We
-            // reuse CheckoutClient since the semantics are the same
-            // as a regular branch checkout - only the ref name
-            // differs, and we've already moved it.
-            CheckoutClient.checkout(Program.gitDir(), ".", head.branch)
+            CheckoutClient.fastForward(Program.gitDir(), ".", head.branch, theirsSha)
 
             ConsoleText.println("Fast-forward: " + head.branch + " advanced to " +
                 theirsSha.substring(0UI, 7UI) + " (was " +

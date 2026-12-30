@@ -54,6 +54,19 @@ namespace Am.Git
             ConsoleText.println("Switched to branch " + branch + " at " + commitSha)
         }
 
+        // Move `branch` forward to `commitSha`, with its files. The files go
+        // first: the check for local changes compares them with HEAD, which
+        // must still be the old commit, and a refusal then leaves the branch
+        // where it was.
+        static fun fastForward(gitDir: String, workTreePath: String?, branch: String, commitSha: String) {
+            workTreePath = Repository.resolveWorkTree(workTreePath)
+            CheckoutClient.applyCommitToWorkTree(gitDir, workTreePath, commitSha, true)
+            var refPath = Repository.commonDir(gitDir) + "/refs/heads/" + branch
+            Repository.ensureParentDir(refPath)
+            (commitSha + "\n").writeToFile(refPath)
+            ("ref: refs/heads/" + branch + "\n").writeToFile(gitDir + "/HEAD")
+        }
+
         // Apply `commitSha`'s tree to the working tree and re-seed
         // the index from it. Does NOT touch HEAD or any ref - that's
         // the caller's responsibility. Used by both `checkout`

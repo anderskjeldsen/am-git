@@ -110,6 +110,51 @@ namespace Am.Git.Tests {
             CheckoutClientTest.cleanup()
         }
 
+        // A fast-forward used to move the branch before the files, and then took
+        // its own change for a local one: it refused, with the branch moved.
+        test fastForwardMovesFilesAndBranch() {
+            CheckoutClientTest.scaffold()
+            try {
+                var target = RefStore.resolve("./testco/.git", "refs/heads/main")!!
+                CheckoutClient.checkout("./testco/.git", "./testco", "alt")
+
+                CheckoutClient.fastForward("./testco/.git", "./testco", "alt", target)
+
+                Assert.assertEquals("two\n", String.readFromFile("./testco/a.txt"))
+                Assert.assertFalse((new File("./testco/b.txt")).exists())
+                Assert.assertEquals(target, RefStore.resolve("./testco/.git", "refs/heads/alt")!!)
+                Assert.assertEquals("ref: refs/heads/alt\n", String.readFromFile("./testco/.git/HEAD"))
+            } catch (ex: Exception) {
+                CheckoutClientTest.cleanup()
+                throw ex
+            }
+            CheckoutClientTest.cleanup()
+        }
+
+        test fastForwardRefusalLeavesTheBranch() {
+            CheckoutClientTest.scaffold()
+            try {
+                var target = RefStore.resolve("./testco/.git", "refs/heads/main")!!
+                CheckoutClient.checkout("./testco/.git", "./testco", "alt")
+                var before = RefStore.resolve("./testco/.git", "refs/heads/alt")!!
+                "local\n".writeToFile("./testco/a.txt")
+
+                var caught = false
+                try {
+                    CheckoutClient.fastForward("./testco/.git", "./testco", "alt", target)
+                } catch (ex: Exception) {
+                    caught = true
+                }
+                Assert.assertTrue(caught)
+                Assert.assertEquals("local\n", String.readFromFile("./testco/a.txt"))
+                Assert.assertEquals(before, RefStore.resolve("./testco/.git", "refs/heads/alt")!!)
+            } catch (ex: Exception) {
+                CheckoutClientTest.cleanup()
+                throw ex
+            }
+            CheckoutClientTest.cleanup()
+        }
+
         // ---- fixture ---------------------------------------------------
 
         // Build the two-branch repo described in the class comment, with

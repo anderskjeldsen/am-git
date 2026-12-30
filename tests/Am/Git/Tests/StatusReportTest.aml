@@ -46,6 +46,30 @@ namespace Am.Git.Tests {
             StatusReportTest.cleanup()
         }
 
+        // Same length, and within the second in which the index was written:
+        // size and time say nothing then.
+        test sameSecondChangeIsSeen() {
+            StatusReportTest.scaffold()
+            try {
+                var round = 0
+                while (round < 3) {
+                    "two\n".writeToFile("./testsr/a.txt")
+                    Assert.assertEquals(0, StatusReport.pathStatus("./testsr/.git", "./testsr").buildKeys().getSize())
+                    "owt\n".writeToFile("./testsr/a.txt")
+                    Assert.assertEquals("M", StatusReport.pathStatus("./testsr/.git", "./testsr").get("a.txt"))
+
+                    // Also when the index has been written again in between.
+                    GitIndex.read("./testsr/.git").write("./testsr/.git")
+                    Assert.assertEquals("M", StatusReport.pathStatus("./testsr/.git", "./testsr").get("a.txt"))
+                    round = round + 1
+                }
+            } catch (ex: Exception) {
+                StatusReportTest.cleanup()
+                throw ex
+            }
+            StatusReportTest.cleanup()
+        }
+
         test statusLeavesModifiedEntryStatsAlone() {
             StatusReportTest.scaffold()
             try {

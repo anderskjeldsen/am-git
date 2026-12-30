@@ -27,6 +27,9 @@ namespace Am.Git
     {
         import Am.Lang
 
+        // Its size and time were taken in this run, together with its content.
+        var fresh: Bool = false
+
         // Stage 0..3 - bits 12-13 of `flags`. 0 = resolved/normal,
         // 1 = merge-base, 2 = ours (HEAD), 3 = theirs (other branch).
         // Real git uses this layout when a merge leaves conflicts; we

@@ -46,6 +46,13 @@ namespace Am.Git
         // once so the next status takes the stat fast path (git's
         // opportunistic "index refresh"). Never set by content changes.
         var statsDirty: Bool = false
+
+        // When the index file was written that these entries were read from,
+        // or 0 for a new index. A file changed in that same second can look
+        // unchanged by its size and time, so StatusReport reads such a file,
+        // and `write` drops the time of an entry that nobody has read since.
+        // Real git calls such entries racily clean.
+        var writtenSeconds: UInt = 0UI
         // The `TREE` extension: per directory, the tree SHA the entries
         // below it would write, when known. Read from disk, built by
         // fromTree*/IndexTreeBuilder, dropped by any content mutation
@@ -237,6 +244,10 @@ namespace Am.Git
             if (!f.exists()) {
                 return idx
             }
+            var writtenMs = f.getLastModified()
+            if (writtenMs > 0L) {
+                idx.writtenSeconds = (writtenMs / 1000L).toUInt()
+            }
             var stream = new FileStream(f, FileAccess.readOnly)
             var bytes = stream.readAll()
             if (bytes.length() < 12UI) {
@@ -404,7 +415,12 @@ namespace Am.Git
 
             var i = 0
             while (i < this.entries.getSize()) {
-                this.appendEntry(buf, this.entries.get(i))
+                var e = this.entries.get(i)
+                if (this.writtenSeconds > 0UI && !e.fresh && e.mtimeSeconds >= this.writtenSeconds) {
+                    e.mtimeSeconds = 0UI
+                    e.mtimeNanos = 0UI
+                }
+                this.appendEntry(buf, e)
                 i = i + 1
             }
             var ct = this.cacheTree

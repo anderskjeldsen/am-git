@@ -796,7 +796,8 @@ namespace Am.Git
                     // object and no joined path for the common, unchanged
                     // file. A stat failure just means the slow path below.
                     if (entry != null && File.statEntry(dirPath, name, st)
-                            && st[0UI].toUInt() == entry.size && st[1UI].toUInt() == entry.mtimeSeconds) {
+                            && st[0UI].toUInt() == entry.size && st[1UI].toUInt() == entry.mtimeSeconds
+                            && (idx == null || entry.mtimeSeconds < idx.writtenSeconds)) {
                         out.set(relPath, entry.sha)
                         reused = true
                     }
@@ -833,6 +834,7 @@ namespace Am.Git
                                 entry.mtimeNanos = 0UI
                                 entry.ctimeSeconds = mtimeSec
                                 entry.ctimeNanos = 0UI
+                                entry.fresh = true
                             }
                             idx.statsDirty = true
                         }

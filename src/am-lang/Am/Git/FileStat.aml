@@ -44,6 +44,7 @@ namespace Am.Git
             entry.uid = out[6UI].toUInt()
             entry.gid = out[7UI].toUInt()
             entry.size = out[8UI].toUInt()
+            entry.fresh = true
             return true
         }
     }

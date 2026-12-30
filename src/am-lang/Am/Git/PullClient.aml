@@ -102,11 +102,8 @@ namespace Am.Git
                 }
             }
 
-            // Fast-forward: advance the branch ref, then refresh the
-            // working tree. Checkout handles HEAD too.
-            Repository.ensureParentDir(localRefPath)
-            (remoteSha + "\n").writeToFile(localRefPath)
-            CheckoutClient.checkout(gitDir, workTreePath, branch)
+            // Fast-forward: the files, then the branch and HEAD.
+            CheckoutClient.fastForward(gitDir, workTreePath, branch, remoteSha)
             ConsoleText.println("Fast-forwarded " + branch + " -> " + remoteSha)
             return 1
         }
