@@ -247,3 +247,7 @@ make test-amigaos       # same suite cross-compiled to m68k and run
 packed with real LhA inside the emulator); `make aminet-publish`
 uploads it (dry-run by default — `AMINET_DRYRUN=0` to send). The
 canonical docs are `am-git.readme` / `am-git.txt` in the repo root.
+
+## License
+
+Copyright 2026 Anders Kjeldsen. Licensed under the Apache License, Version 2.0; see [LICENSE](LICENSE).
